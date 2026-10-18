@@ -16,10 +16,13 @@ class CentrepieceRepositoryTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
     @Test
-    fun theBundledListHasTheSixPicturesInOrder() {
+    fun theBundledListHasTheObjectsThenTheMascotsInOrder() {
         val bundled = CentrepieceRepository(context).bundled
         assertEquals(
-            listOf("brass_hub", "pearl", "moon", "gas_giant", "sun", "glass_marble"),
+            listOf(
+                "brass_hub", "pearl", "moon", "gas_giant", "sun", "glass_marble",
+                "unicorn", "fox", "owl", "robot", "cat", "panda", "penguin", "dragon",
+            ),
             bundled.map { it.id },
         )
         assertNull(CentrepieceRepository(context).own.value)

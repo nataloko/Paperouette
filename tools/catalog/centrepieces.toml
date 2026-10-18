@@ -36,3 +36,54 @@ id = "glass_marble"
 label = "Marble"
 recipe = "glass_marble"
 colors = ["#1f5bff", "#ff8a1c", "#f5f0e6"]
+
+# Mascots, drawn in tools/artwork/mascots.py: flat, cel shaded characters edged by their own
+# outline rather than lit objects. The colours fill named slots; see each recipe for the order.
+
+[[centrepiece]]
+id = "unicorn"
+label = "Rainbow unicorn"
+recipe = "unicorn"
+colors = ["#ffffff", "#ffc93c", "#ff9ec4", "#c9b6f2", "#ff5a5f", "#ff9f40", "#ffd93d", "#5fd068", "#4aa8ff", "#a66bff"]
+
+[[centrepiece]]
+id = "fox"
+label = "Fox"
+recipe = "fox"
+colors = ["#f26b21", "#fff1dc", "#4b2f2c", "#ff9ec4", "#6b4a2b"]
+
+[[centrepiece]]
+id = "owl"
+label = "Owl"
+recipe = "owl"
+colors = ["#fbfbff", "#ffbf1f", "#8a93b8", "#ff9ec4", "#5b5f78"]
+
+[[centrepiece]]
+id = "robot"
+label = "Robot"
+recipe = "robot"
+colors = ["#7fc8ff", "#e8eef7", "#26304a", "#5ff2e0", "#ff5e8a", "#ffc93c"]
+
+[[centrepiece]]
+id = "cat"
+label = "Cat"
+recipe = "cat"
+colors = ["#f5a142", "#fff3e0", "#d96b22", "#ff8fab", "#5fb85a"]
+
+[[centrepiece]]
+id = "panda"
+label = "Panda"
+recipe = "panda"
+colors = ["#fafafa", "#2f2b36", "#ff9ec4", "#7cc35a", "#8a5a3a"]
+
+[[centrepiece]]
+id = "penguin"
+label = "Penguin"
+recipe = "penguin"
+colors = ["#c3cad6", "#2c3040", "#ffffff", "#e8434f", "#ffad3b"]
+
+[[centrepiece]]
+id = "dragon"
+label = "Dragon"
+recipe = "dragon"
+colors = ["#45c08a", "#ffe08a", "#8fd9c6", "#fff1c9", "#ff9ec4", "#ffb52e"]

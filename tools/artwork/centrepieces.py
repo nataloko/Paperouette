@@ -16,6 +16,7 @@ import numpy as np
 from PIL import Image
 
 from .core import blend, image_from_array, parse_color, rng_for, smoothstep
+from .mascots import MASCOTS
 
 SEED = 5101
 EDGE = 1024
@@ -395,6 +396,11 @@ RECIPES: dict[str, Callable[[int, Sequence[str]], Image.Image]] = {
     "gas_giant": gas_giant,
     "sun": sun,
     "glass_marble": glass_marble,
+    # The mascots draw their own figures; the finish is shared.
+    **{
+        name: (lambda size, colors, draw=draw: _finish(*draw(size, colors)))
+        for name, draw in MASCOTS.items()
+    },
 }
 
 
