@@ -59,8 +59,22 @@ Paperouette works out what you gave it:
 Imported artwork is copied into the app's own storage, so moving or deleting
 the original will not break your wallpaper. You can remove an import again from
 the header above the pieces it added. Nothing is uploaded, and Paperouette has no
-network permission; the system file picker is the only place it asks for
-anything outside itself.
+network permission; the system file and photo pickers are the only places it
+asks for anything outside itself.
+
+## A centrepiece
+
+The **Centrepiece** tab in the Look panel holds a picture still at the centre of
+rotation while the artwork turns around it. Six are bundled, generated alongside
+the rest of the collection: a brass hub, a pearl, a moon, a gas giant, a sun and
+a glass marble. You can also choose one of your own photos. A picture with a
+transparent background, such as a logo, keeps its own outline; an opaque photo
+is cut to a circle.
+
+The centrepiece moves with the artwork in every way but turning. It follows
+your hand, the phone's tilt and the launcher, and takes the same dim, greyscale
+and blur. Mirror never flips it, so a logo still reads the right way round. Your
+own picture is copied into the app's storage, like imported artwork.
 
 ## License
 
@@ -90,7 +104,7 @@ uv run tools/generate_catalog.py
 
 Do not skip the first command on a fresh clone: the images it creates are not
 committed. It takes several minutes, but you only need to run it again after
-something under `tools/` changes. JVM tests and lint read the two tracked
+something under `tools/` changes. JVM tests and lint read the tracked
 manifests, so they do not need the generated images. Instrumentation tests do
 need one extra step because `SceneRendererTest` compares against generated
 reference frames:
@@ -131,9 +145,10 @@ the same bytes, and the check that it did is:
 git diff --exit-code -- app/src/main/assets/catalog
 ```
 
-Only the two manifests are tracked. Because `checksums.json` contains the
-SHA-256 of every generated image, a clean diff confirms that all 948 images
-were reproduced byte for byte.
+Only the manifests are tracked. Because `checksums.json` contains the
+SHA-256 of every generated image, and `centrepieces.json` that of each of the
+six centrepieces, a clean diff confirms that all 954 images were reproduced
+byte for byte.
 
 That byte-for-byte promise applies on the same machine, not between different
 CPUs. NumPy chooses different SIMD kernels for different hardware, and tiny
