@@ -97,6 +97,41 @@
    "imageUrl": "assets/centrepieces/9d335f0164048627781874e711646477e9974a53b2801d5ea8448b02cce13f42.webp",
    "label": "Dragon",
    "sha256": "9d335f0164048627781874e711646477e9974a53b2801d5ea8448b02cce13f42"
+  },
+  {
+   "bytes": 66658,
+   "id": "cow",
+   "imageUrl": "assets/centrepieces/10bcb218cd624773c0226975c98b4747deba51f67d3943117e4e5e4310b5600b.webp",
+   "label": "Cow",
+   "sha256": "10bcb218cd624773c0226975c98b4747deba51f67d3943117e4e5e4310b5600b"
+  },
+  {
+   "bytes": 117108,
+   "id": "bicycle",
+   "imageUrl": "assets/centrepieces/9e8addc6fe932b7ddf71386b3366325aa2e52bc8ea5d036318faad00124e262a.webp",
+   "label": "Bicycle",
+   "sha256": "9e8addc6fe932b7ddf71386b3366325aa2e52bc8ea5d036318faad00124e262a"
+  },
+  {
+   "bytes": 100570,
+   "id": "butterfly",
+   "imageUrl": "assets/centrepieces/767e78d3503cf856bc8d3595c91c64368ba57e66d284baa63d590ade5952918a.webp",
+   "label": "Butterfly",
+   "sha256": "767e78d3503cf856bc8d3595c91c64368ba57e66d284baa63d590ade5952918a"
+  },
+  {
+   "bytes": 66826,
+   "id": "wolf",
+   "imageUrl": "assets/centrepieces/4c27fdc6963e303fe08cbd7950cad053cf5a1eef4f9fb7c409065f06ccd5d92b.webp",
+   "label": "Wolf",
+   "sha256": "4c27fdc6963e303fe08cbd7950cad053cf5a1eef4f9fb7c409065f06ccd5d92b"
+  },
+  {
+   "bytes": 65038,
+   "id": "chicken",
+   "imageUrl": "assets/centrepieces/652d4e3ddcdc534068083f13f77293561687cacc016e0e53eddc2880d85dbb2a.webp",
+   "label": "Chicken",
+   "sha256": "652d4e3ddcdc534068083f13f77293561687cacc016e0e53eddc2880d85dbb2a"
   }
  ]
 }

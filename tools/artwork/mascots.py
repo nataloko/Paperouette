@@ -1,7 +1,9 @@
-"""Mascot centrepieces: small cartoon characters standing on nothing.
+"""Mascot centrepieces: small cartoon characters, and a toy bicycle, standing on nothing.
 
 Each mascot is built from signed distance fields (negative inside, in units where the
-square spans -1..1 with y growing downwards) and painted back to front in flat cel
+square spans -1..1 with y growing downwards), mostly simple shapes blended together;
+where a blend cannot give the edge wanted, as for a butterfly's wings, the part is one
+drawn Bézier outline instead. Every part is painted back to front in flat cel
 tones: a base, one shadow on the side away from the light, one highlight towards it,
 and a darker line round every part. The outer edge carries a heavier line in the
 character's own deepest colour, which is what keeps a white coat legible over pale
@@ -20,6 +22,8 @@ from typing import Callable, Sequence
 import numpy as np
 
 from .core import blend, parse_color, smoothstep
+
+Point = tuple[float, float]
 
 # Unit vector towards the light, upper left.
 LIGHT = (-0.6, -0.8)
@@ -261,6 +265,36 @@ def stroke(points: Sequence[tuple[float, float]], r0: float, r1: float, steps: i
     return Shape(fn, (lo[0] - r, lo[1] - r, hi[0] + r, hi[1] + r))
 
 
+def outline(start: Point, *curves: tuple[Point, Point, Point], steps: int = 20) -> Shape:
+    """A closed outline drawn as cubic Bézier curves, each (control, control, end) from where the last ended.
+
+    The way an illustrator draws a silhouette: one continuous edge rather than parts
+    blended together, so a wing or a flank has exactly the curve it is given.
+    """
+    points = []
+    current = start
+    for c1, c2, end in curves:
+        points.extend(_bezier([current, c1, c2, end], steps)[:-1].tolist())
+        current = end
+    return polygon(points)
+
+
+def edge_dots(shape: Shape, curve: Sequence[Point], ts: Sequence[float], inset: float, r: float) -> list[Shape]:
+    """Dots set [inset] inside one Bézier stretch of an outline, at each parameter in [ts]."""
+    path = _bezier(curve, 64)
+    dots = []
+    for t in ts:
+        i = min(int(t * 64), 63)
+        a, b = path[i], path[i + 1]
+        tx, ty = (b - a) / (np.hypot(*(b - a)) + 1e-9)
+        for nx, ny in ((-ty, tx), (ty, -tx)):
+            cx, cy = float(a[0] + nx * inset), float(a[1] + ny * inset)
+            if shape.fn(np.full((1, 1), cx, np.float32), np.full((1, 1), cy, np.float32))[0, 0] < 0:
+                dots.append(circle(cx, cy, r))
+                break
+    return dots
+
+
 # --------------------------------------------------------------------------------------------
 # Paint
 # --------------------------------------------------------------------------------------------
@@ -351,6 +385,13 @@ class Painter:
         g = self.grid.window(onto.bounds, 0.01)
         fall = g.coverage(occluder.field(g, -LIGHT[0] * offset, -LIGHT[1] * offset), 0.03)
         self.over(fall * g.coverage(onto.field(g)) * strength, color, g)
+
+
+def _whole(p: Painter, grid: Grid, window: np.ndarray, fill: np.ndarray) -> np.ndarray:
+    """A whole-image colour array holding [window] where [grid] lies, for part(color=...)."""
+    out = np.broadcast_to(fill, p.rgb.shape).copy()
+    out[grid.slices] = window
+    return out
 
 
 def eye(
@@ -917,6 +958,424 @@ def dragon(size: int, colors: Sequence[str]) -> tuple[np.ndarray, np.ndarray]:
     return finish(p, silhouette, scale_tone["line"])
 
 
+def cow(size: int, colors: Sequence[str]) -> tuple[np.ndarray, np.ndarray]:
+    """A Holstein calf sitting up: black patches on white, a pink muzzle, a bell on its collar."""
+    coat, patch_color, pink, horn_color, hoof, bell_color, collar_color, iris = (parse_color(c) for c in colors)
+    p = Painter(size)
+    line = blend(patch_color, INK, 0.5)
+    coat_tone = tones(coat, line=line)
+    coat_tone["shade"] = blend(coat, np.asarray((0.62, 0.62, 0.78), np.float32), 0.35)
+    patch_tone = tones(patch_color, line=line)
+    patch_tone["shade"] = patch_color * 0.62
+    pink_tone = tones(pink)
+    bell_tone = tones(bell_color)
+
+    head = ellipse(0.0, -0.28, 0.38, 0.32)
+    muzzle = ellipse(0.0, -0.04, 0.26, 0.145)
+    face = head.blend(muzzle, 0.08)
+    ear = ellipse(-0.46, -0.34, 0.16, 0.072, -0.35)
+    ear_inner = ellipse(-0.47, -0.335, 0.10, 0.036, -0.35)
+    horn = stroke([(-0.16, -0.53), (-0.18, -0.62), (-0.22, -0.68), (-0.28, -0.71)], 0.055, 0.026, steps=12)
+    body = ellipse(0.0, 0.43, 0.28, 0.26).blend(NECK, 0.1)
+    legs = [capsule(x, 0.45, x, 0.68, 0.072) for x in (-0.115, 0.115)]
+    haunches = [ellipse(x, 0.60, 0.145, 0.115) for x in (-0.24, 0.24)]
+    tail = stroke([(0.22, 0.64), (0.50, 0.72), (0.58, 0.54), (0.52, 0.38)], 0.036, 0.028)
+    tassel = ellipse(0.515, 0.32, 0.06, 0.09, 0.1)
+    collar_path = [(-0.26, 0.08), (-0.13, 0.20), (0.13, 0.20), (0.26, 0.08)]
+    collar = stroke(collar_path, 0.034, 0.034) & body.grow(0.02)
+    bell = ellipse(0.0, 0.27, 0.07, 0.075).blend(box(0.0, 0.325, 0.09, 0.026, 0.02), 0.03)
+
+    silhouette = union(face, ear, ear.mirrored(), horn, horn.mirrored(), body, *legs, *haunches, tail, tassel, collar)
+
+    # The patches are part of the coat, so they take each part's own shading and line.
+    spots = union(
+        circle(-0.20, 0.34, 0.09).blend(circle(-0.12, 0.42, 0.07), 0.06),
+        circle(0.21, 0.49, 0.08).blend(circle(0.13, 0.55, 0.05), 0.05),
+        circle(0.30, 0.57, 0.08),
+        circle(-0.11, 0.48, 0.045),
+        circle(0.21, -0.52, 0.14).blend(circle(0.34, -0.38, 0.10), 0.08).blend(circle(0.10, -0.50, 0.065), 0.05),
+        circle(0.48, -0.36, 0.18),
+    )
+    coat_rgb = blend(np.broadcast_to(coat, p.rgb.shape), patch_color, p.mask(spots)[..., None])
+
+    p.part(tail, coat_tone)
+    p.part(tassel, patch_tone)
+    for haunch in haunches:
+        p.part(haunch, coat_tone, color=coat_rgb)
+    p.part(body, coat_tone, color=coat_rgb)
+    p.cast(face, body, coat_tone["shade"], 0.07)
+    for leg in legs:
+        p.part(leg, coat_tone, color=coat_rgb)
+        p.part(leg & box(0.0, 0.69, 1.0, 0.055), tones(hoof), shade=0.03, light=0.0)
+    p.part(collar, tones(collar_color))
+    p.part(bell, bell_tone, shade=0.03)
+    p.fill(box(0.0, 0.322, 0.075, 0.006), bell_tone["line"], clip=bell)
+    p.part(circle(0.0, 0.36, 0.024), tones(blend(bell_color, INK, 0.5)), line=0.0, light=0.0, shade=0.0)
+
+    for side, inner in ((ear, ear_inner), (ear.mirrored(), ear_inner.mirrored())):
+        p.part(side, coat_tone, color=coat_rgb)
+        p.part(inner, pink_tone, line=0.0, light=0.0)
+    for side in (horn, horn.mirrored()):
+        p.part(side, tones(horn_color), shade=0.025)
+    p.part(face, coat_tone, color=coat_rgb)
+    p.part(muzzle, pink_tone, clip=face, shade=0.04)
+    for side in (-1.0, 1.0):
+        p.fill(ellipse(side * 0.10, -0.06, 0.034, 0.024, side * 0.5), pink_tone["line"])
+    smile = stroke([(-0.07, 0.03), (-0.035, 0.06), (0.035, 0.06), (0.07, 0.03)], 0.009, 0.009, steps=10)
+    p.fill(smile, pink_tone["line"])
+
+    for side in (-1.0, 1.0):
+        eye(p, side * 0.165, -0.31, 0.08, 0.10, iris)
+        blush(p, side * 0.28, -0.17, 0.058, 0.034, pink, head)
+    return finish(p, silhouette, DUSK)
+
+
+def bicycle(size: int, colors: Sequence[str]) -> tuple[np.ndarray, np.ndarray]:
+    """A toy city bicycle side on: fat tyres, a diamond frame, a wicker basket of flowers."""
+    paint, metal, rubber, leather, wicker, petal, heart, leaf = (parse_color(c) for c in colors)
+    p = Painter(size)
+    # One line colour for every part the wheels show through, so a tube's edge reads the
+    # same over a tyre as over the open wheel beside it.
+    edge = blend(rubber, INK, 0.45)
+    paint_tone = tones(paint, line=edge)
+    metal_tone = tones(metal, line=edge)
+    rubber_tone = tones(rubber, line=edge)
+    rubber_tone["shade"] = rubber * 0.72
+    leather_tone = tones(leather)
+    wicker_tone = tones(wicker)
+    heart_tone = tones(heart)
+
+    rear, front = (-0.48, 0.22), (0.48, 0.22)
+    crank = (-0.04, 0.26)
+    seat = (-0.18, -0.20)
+    head_top, head_bottom = (0.27, -0.28), (0.31, -0.15)
+
+    def wheel(cx, cy):
+        """A tyre and rim open in the middle, so the artwork shows through between the spokes."""
+        tyre = circle(cx, cy, 0.36) - circle(cx, cy, 0.27)
+        rim = circle(cx, cy, 0.275) - circle(cx, cy, 0.215)
+        spokes = union(*(
+            capsule(cx, cy, cx + 0.23 * math.cos(a), cy + 0.23 * math.sin(a), 0.011)
+            for a in (i * math.pi / 4.0 + 0.2 for i in range(8))
+        ))
+        return tyre, rim, spokes, circle(cx, cy, 0.065)
+
+    def ring_of(cx, cy, reach, count, r, turn=0.0):
+        return [
+            circle(cx + reach * math.cos(turn + k * 2.0 * math.pi / count), cy + reach * math.sin(turn + k * 2.0 * math.pi / count), r)
+            for k in range(count)
+        ]
+
+    wheels = [wheel(*rear), wheel(*front)]
+    sprocket = circle(*rear, 0.06)
+    tubes = [
+        capsule(*rear, *seat, 0.038),          # seat stay
+        capsule(*rear, *crank, 0.04),          # chain stay
+        capsule(*crank, *seat, 0.046),         # seat tube
+        capsule(*seat, *head_top, 0.046),      # top tube
+        capsule(*crank, *head_bottom, 0.048),  # down tube
+    ]
+    head = capsule(*head_top, *head_bottom, 0.055)
+    fork = stroke([head_bottom, (0.36, -0.03), (0.44, 0.10), front], 0.042, 0.034, steps=16)
+    post = capsule(*seat, -0.21, -0.33, 0.034)
+    saddle = ellipse(-0.27, -0.375, 0.125, 0.055, 0.08).blend(ellipse(-0.14, -0.36, 0.07, 0.032, -0.05), 0.04)
+    stem = capsule(*head_top, 0.25, -0.40, 0.036)
+    bar = stroke([(0.25, -0.40), (0.20, -0.45), (0.13, -0.45), (0.08, -0.42)], 0.032, 0.032, steps=16)
+    grip = capsule(0.12, -0.445, 0.05, -0.415, 0.042)
+    bell = circle(0.185, -0.505, 0.045) | box(0.185, -0.47, 0.018, 0.02, 0.008)
+
+    basket = polygon([(0.36, -0.44), (0.72, -0.44), (0.68, -0.22), (0.40, -0.22)]).grow(0.025)
+    basket_rim = capsule(0.35, -0.455, 0.73, -0.455, 0.028)
+    bracket = capsule(0.27, -0.36, 0.38, -0.36, 0.03)
+    blooms = [(0.44, -0.56, 0.0), (0.57, -0.61, 0.6), (0.68, -0.54, 1.1)]
+    flowers = [union(circle(cx, cy, 0.04), *ring_of(cx, cy, 0.042, 5, 0.04, turn)) for cx, cy, turn in blooms]
+    leaves = [ellipse(0.355, -0.525, 0.085, 0.036, 0.69), ellipse(0.755, -0.525, 0.085, 0.036, -0.69)]
+
+    # The chainring's teeth are scallops cut from its edge: bumps added outside would be
+    # nothing but outline at this size.
+    chainring = circle(*crank, 0.115) - union(*ring_of(*crank, 0.122, 14, 0.017))
+    arm = capsule(*crank, 0.05, 0.40, 0.03)
+    pedal = box(0.06, 0.42, 0.07, 0.034, 0.02)
+
+    silhouette = union(
+        *(part for w in wheels for part in (w[0], w[1], w[3])), sprocket,
+        *tubes, head, fork, post, saddle, stem, bar, grip, bell,
+        basket, basket_rim, bracket, *flowers, *leaves, chainring, arm, pedal,
+    )
+
+    # Back to front: the wheels, the frame, the front end and basket, the drive.
+    for tyre, rim, spokes, hub in wheels:
+        p.part(tyre, rubber_tone, shade=0.03, light=0.02)
+        p.fill(spokes, blend(metal, rubber, 0.45))
+        p.part(rim, metal_tone, shade=0.025, light=0.015)
+        p.part(hub, metal_tone, shade=0.02, light=0.012)
+    p.part(sprocket, metal_tone, shade=0.02, light=0.012)
+
+    for tube in tubes:
+        p.part(tube, paint_tone, shade=0.025, light=0.015)
+    p.part(post, metal_tone, shade=0.02, light=0.012)
+    p.part(saddle, leather_tone, shade=0.03)
+    p.part(fork, paint_tone, shade=0.025, light=0.015)
+    p.part(head, paint_tone, shade=0.025, light=0.015)
+    # Axle nuts over the dropouts, where the stays and the fork end on the hubs.
+    for axle in (rear, front):
+        p.part(circle(*axle, 0.032), metal_tone, shade=0.015, light=0.01)
+    p.part(stem, metal_tone, shade=0.02, light=0.012)
+    p.part(bar, metal_tone, shade=0.02, light=0.012)
+    p.part(grip, leather_tone, shade=0.02, light=0.012)
+    p.part(bell, heart_tone, shade=0.02, light=0.012)
+
+    for blade in leaves:
+        p.part(blade, tones(leaf), shade=0.02, light=0.0)
+    for flower, (cx, cy, _) in zip(flowers, blooms):
+        p.part(flower, tones(petal), shade=0.025, light=0.012)
+        p.part(circle(cx, cy, 0.028), heart_tone, shade=0.012, light=0.008, line=0.008)
+    p.part(bracket, metal_tone, shade=0.015, light=0.0)
+    p.part(basket, wicker_tone, shade=0.04)
+    weave = union(*(box(0.54, y, 0.4, 0.008) for y in (-0.38, -0.32, -0.26))) | union(
+        *(capsule(x, -0.46, x - (x - 0.54) * 0.18, -0.20, 0.008) for x in (0.43, 0.50, 0.57, 0.64))
+    )
+    p.fill(weave, wicker_tone["shade"] * 0.85, clip=basket.grow(-LINE_WIDTH))
+    p.part(basket_rim, tones(wicker * 0.82), shade=0.02, light=0.012)
+
+    # The chain runs on the near side, over the chain stay, from the chainring to the sprocket.
+    chain = capsule(rear[0], rear[1] - 0.06, crank[0], crank[1] - 0.115, 0.009) | capsule(rear[0], rear[1] + 0.06, crank[0], crank[1] + 0.115, 0.009)
+    p.fill(chain, edge)
+    p.part(chainring, metal_tone, shade=0.025, light=0.015)
+    p.fill(union(*ring_of(*crank, 0.062, 5, 0.019, -0.3)), metal_tone["shade"] * 0.8)
+    p.part(arm, metal_tone, shade=0.02, light=0.012)
+    p.part(circle(*crank, 0.035), metal_tone, shade=0.015, light=0.01)
+    p.part(pedal, leather_tone, shade=0.02, light=0.012)
+    return finish(p, silhouette, edge)
+
+
+def butterfly(size: int, colors: Sequence[str]) -> tuple[np.ndarray, np.ndarray]:
+    """A butterfly with its wings open: sunset wings veined and bordered in violet, a lavender body, a round face."""
+    root_color, middle, fore_tip, hind_tip, border, dots, body_color, cheek, iris = (parse_color(c) for c in colors)
+    p = Painter(size)
+    border_tone = tones(border)
+    wing_tone = tones(middle, line=border_tone["line"])
+    body_tone = tones(body_color, line=border_tone["line"])
+
+    def w(x: float, y: float) -> Point:
+        """A wing point, drawn large and set to the figure's scale."""
+        return 0.9 * x, 0.9 * y + 0.06
+
+    # The right-hand wings; the left are their reflections. The forewing overlaps the hindwing.
+    leading = [w(0.05, -0.10), w(0.20, -0.40), w(0.50, -0.70), w(0.80, -0.68)]
+    outer = [w(0.80, -0.68), w(0.94, -0.66), w(0.90, -0.12), w(0.66, 0.04)]
+    fore = outline(leading[0], tuple(leading[1:]), tuple(outer[1:]), (w(0.46, 0.12), w(0.18, 0.08), w(0.05, 0.03)))
+    lobe = [w(0.60, 0.06), w(0.82, 0.18), w(0.70, 0.62), w(0.40, 0.64)]
+    inner = [w(0.40, 0.64), w(0.20, 0.66), w(0.08, 0.50), w(0.04, 0.30)]
+    hind = outline(w(0.05, 0.0), (w(0.24, -0.06), w(0.48, -0.02), lobe[0]), tuple(lobe[1:]), tuple(inner[1:]))
+
+    root = w(0.07, -0.02)
+
+    def vein(*points: Point) -> Shape:
+        return stroke([root, *(w(*q) for q in points)], 0.012, 0.008)
+
+    fore_veins = [
+        vein((0.30, -0.30), (0.52, -0.52), (0.82, -0.66)),
+        vein((0.34, -0.22), (0.62, -0.36), (0.90, -0.42)),
+        vein((0.36, -0.12), (0.62, -0.18), (0.92, -0.20)),
+        vein((0.34, -0.04), (0.56, -0.02), (0.78, 0.02)),
+    ]
+    hind_veins = [
+        vein((0.30, 0.04), (0.50, 0.08), (0.70, 0.12)),
+        vein((0.30, 0.12), (0.52, 0.26), (0.74, 0.40)),
+        vein((0.26, 0.20), (0.44, 0.40), (0.56, 0.62)),
+        vein((0.18, 0.24), (0.28, 0.46), (0.32, 0.68)),
+    ]
+    # A row of white dots in the border, with larger ones at the forewing's tip.
+    fore_spots = (
+        edge_dots(fore, outer, [0.06 + 0.125 * i for i in range(8)], 0.034, 0.014)
+        + edge_dots(fore, leading, [0.72, 0.83, 0.94], 0.034, 0.016)
+    )
+    hind_spots = (
+        edge_dots(hind, lobe, [0.06 + 0.13 * i for i in range(8)], 0.032, 0.013)
+        + edge_dots(hind, inner, [0.12, 0.40], 0.032, 0.012)
+    )
+
+    def pattern(wing: Shape, veins: list[Shape], spots: list[Shape], tip: np.ndarray) -> np.ndarray:
+        """The wing's markings as a whole-image colour.
+
+        A gradient from the root out to [tip], thin violet veins, a violet border that
+        widens a little towards the tip, and white dots in it.
+        """
+        g = p.grid.window(wing.bounds, 0.01)
+        field = wing.field(g)
+        x, y = np.meshgrid(g.xs, g.ys)
+        reach = np.clip(np.hypot(x - root[0], y - root[1]) / 0.85, 0.0, 1.0)
+        stops = np.stack([root_color, middle, tip])
+        rgb = np.stack([np.interp(reach, (0.1, 0.45, 0.85), stops[:, c]) for c in range(3)], axis=-1).astype(np.float32)
+        width = 0.05 + 0.025 * smoothstep(0.3, 0.9, reach)
+        ink = np.maximum(1.0 - g.coverage(field + width), g.coverage(union(*veins).field(g)) * 0.85)
+        rgb = blend(rgb, border, ink[..., None])
+        rgb = blend(rgb, dots, g.coverage(union(*spots).field(g))[..., None])
+        return _whole(p, g, rgb, middle)
+
+    fore_rgb = pattern(fore, fore_veins, fore_spots, fore_tip)
+    hind_rgb = pattern(hind, hind_veins, hind_spots, hind_tip)
+
+    head = circle(0.0, -0.20, 0.165)
+    thorax = ellipse(0.0, 0.01, 0.085, 0.13)
+    abdomen = stroke([(0.0, 0.09), (0.0, 0.25), (0.0, 0.41), (0.0, 0.57)], 0.075, 0.035, bulge=0.012)
+    body = thorax.blend(abdomen, 0.04)
+    antenna = stroke([(0.05, -0.34), (0.09, -0.50), (0.18, -0.63), (0.28, -0.69)], 0.015, 0.013, steps=16)
+    knob = ellipse(0.29, -0.70, 0.048, 0.04, -0.4)
+
+    silhouette = union(hind, hind.mirrored(), fore, fore.mirrored(), body, head, antenna, antenna.mirrored(), knob, knob.mirrored())
+
+    for side, flip in ((hind, False), (hind.mirrored(), True)):
+        p.part(side, wing_tone, color=hind_rgb[:, ::-1] if flip else hind_rgb)
+    for side, flip in ((fore, False), (fore.mirrored(), True)):
+        p.part(side, wing_tone, color=fore_rgb[:, ::-1] if flip else fore_rgb)
+    for part in (antenna, antenna.mirrored()):
+        p.part(part, border_tone, shade=0.0, light=0.0)
+    for part in (knob, knob.mirrored()):
+        p.part(part, tones(fore_tip, line=border_tone["line"]), shade=0.02, light=0.012)
+    p.part(body, body_tone, shade=0.04)
+    rings = union(*(box(0.0, y, 1.0, 0.008) for y in (0.17, 0.26, 0.35, 0.44)))
+    p.fill(rings, body_tone["shade"], clip=abdomen.grow(-LINE_WIDTH))
+    p.cast(head, body, body_tone["shade"], 0.05)
+    p.part(head, body_tone)
+
+    for side in (-1.0, 1.0):
+        eye(p, side * 0.068, -0.22, 0.058, 0.072, iris)
+        blush(p, side * 0.115, -0.14, 0.036, 0.022, cheek, head)
+    smile = stroke([(-0.04, -0.13), (-0.017, -0.112), (0.017, -0.112), (0.04, -0.13)], 0.009, 0.009, steps=10)
+    p.fill(smile, body_tone["line"])
+    return finish(p, silhouette, border_tone["line"])
+
+
+def wolf(size: int, colors: Sequence[str]) -> tuple[np.ndarray, np.ndarray]:
+    """A grey wolf pup sitting up: a dark cap and ears, a pale mask and ruff, a bushy dark-tipped tail."""
+    coat, pale, cap, nose_color, cheek, iris = (parse_color(c) for c in colors)
+    p = Painter(size)
+    line = blend(cap * 0.55, INK, 0.5)
+    coat_tone = tones(coat, line=line)
+    pale_tone = tones(pale, line=line)
+    pale_tone["shade"] = blend(pale, coat, 0.35)
+    cap_tone = tones(cap, line=line)
+    nose_tone = tones(nose_color, line=line)
+
+    # The head widens into a ruff at the cheeks: soft tufts swept out and down.
+    tufts = [
+        stroke([(-0.27, -0.24), (-0.37, -0.22), (-0.45, -0.18), (-0.52, -0.11)], 0.075, 0.014, steps=16),
+        stroke([(-0.25, -0.10), (-0.35, -0.07), (-0.42, -0.01), (-0.46, 0.07)], 0.075, 0.014, steps=16),
+        stroke([(-0.17, 0.02), (-0.23, 0.06), (-0.27, 0.11), (-0.29, 0.17)], 0.06, 0.012, steps=12),
+    ]
+    head = ellipse(0.0, -0.22, 0.37, 0.32).blend(ellipse(0.0, -0.01, 0.22, 0.13), 0.1)
+    for tuft in tufts:
+        head = head.blend(tuft, 0.05).blend(tuft.mirrored(), 0.05)
+    ear = polygon([(-0.34, -0.38), (-0.12, -0.50), (-0.27, -0.76)]).grow(0.045)
+    ear_inner = polygon([(-0.29, -0.44), (-0.18, -0.50), (-0.26, -0.66)]).grow(0.02)
+    cap_shape = ellipse(0.0, -0.50, 0.42, 0.18).blend(polygon([(-0.08, -0.40), (0.08, -0.40), (0.0, -0.12)]), 0.05)
+    mask = union(
+        ellipse(-0.15, 0.0, 0.25, 0.15),
+        ellipse(0.15, 0.0, 0.25, 0.15),
+        ellipse(-0.16, -0.19, 0.115, 0.12),
+        ellipse(0.16, -0.19, 0.115, 0.12),
+    )
+    muzzle = ellipse(0.0, -0.005, 0.14, 0.10)
+    body = ellipse(0.0, 0.42, 0.26, 0.26).blend(NECK, 0.1)
+    bib = ellipse(0.0, 0.24, 0.15, 0.14) | union(
+        *(polygon([(x - 0.045, 0.30), (x + 0.045, 0.30), (x, 0.41)]).grow(0.01) for x in (-0.075, 0.0, 0.075))
+    )
+    legs = [capsule(x, 0.44, x, 0.66, 0.07) for x in (-0.10, 0.10)]
+    haunches = [ellipse(x, 0.58, 0.13, 0.11) for x in (-0.22, 0.22)]
+    tail = stroke([(-0.16, 0.62), (-0.62, 0.76), (-0.84, 0.44), (-0.66, 0.12)], 0.075, 0.035, bulge=0.15)
+    tail_tip = circle(-0.66, 0.08, 0.17)
+
+    silhouette = union(head, ear, ear.mirrored(), body, *legs, *haunches, tail)
+
+    p.part(tail, coat_tone)
+    p.part(tail_tip, cap_tone, clip=tail.grow(-LINE_WIDTH), line=0.0)
+    for haunch in haunches:
+        p.part(haunch, coat_tone)
+    p.part(body, coat_tone)
+    p.part(bib, pale_tone, clip=body, line=0.0, shade=0.04)
+    for leg in legs:
+        p.part(leg, coat_tone)
+        p.part(leg & box(0.0, 0.65, 1.0, 0.07), pale_tone, shade=0.03, light=0.0, line=0.0, clip=leg.grow(-LINE_WIDTH))
+    p.cast(head, body, coat_tone["shade"], 0.07)
+    for side in (ear, ear.mirrored()):
+        p.part(side, cap_tone)
+    for side in (ear_inner, ear_inner.mirrored()):
+        p.part(side, pale_tone, line=0.0, light=0.0)
+    p.part(head, coat_tone)
+    inside = head.grow(-LINE_WIDTH)
+    p.part(cap_shape, cap_tone, clip=inside, line=0.0, shade=0.04)
+    p.part(mask, pale_tone, clip=inside, line=0.0, shade=0.04)
+    p.part(muzzle, pale_tone, clip=head, shade=0.03, line=0.0)
+    nose = ellipse(0.0, -0.045, 0.065, 0.042).blend(circle(0.0, -0.01, 0.022), 0.03)
+    p.part(nose, nose_tone, line=0.0, shade=0.02, light=0.012)
+    mouth = stroke([(0.0, 0.0), (-0.005, 0.04), (-0.035, 0.06), (-0.06, 0.04)], 0.009, 0.009, steps=8)
+    p.fill(mouth | mouth.mirrored(), line)
+
+    for side in (-1.0, 1.0):
+        eye(p, side * 0.16, -0.20, 0.075, 0.092, iris)
+        blush(p, side * 0.27, -0.03, 0.06, 0.035, cheek, head)
+    return finish(p, silhouette, line)
+
+
+def chicken(size: int, colors: Sequence[str]) -> tuple[np.ndarray, np.ndarray]:
+    """A round white hen: a red comb and wattle, an orange beak and feet, a fan of tail feathers."""
+    plumage, comb_color, beak_color, feet_color, cheek, iris = (parse_color(c) for c in colors)
+    p = Painter(size)
+    # Warm shadows, where the other white mascots lean cool: a hen, not a snowy owl.
+    feather = tones(plumage, line=np.asarray((0.56, 0.38, 0.34), np.float32))
+    feather["shade"] = blend(plumage, np.asarray((0.93, 0.74, 0.58), np.float32), 0.45)
+    comb_tone = tones(comb_color)
+    beak_tone = tones(beak_color)
+    feet_tone = tones(feet_color)
+
+    head = circle(0.0, -0.22, 0.31)
+    body = ellipse(0.0, 0.27, 0.45, 0.37)
+    figure = head.blend(body, 0.14)
+    comb = union(circle(-0.12, -0.53, 0.085), circle(0.0, -0.62, 0.105), circle(0.12, -0.55, 0.085)).blend(ellipse(0.0, -0.48, 0.16, 0.07), 0.04)
+    wattle = ellipse(-0.035, -0.04, 0.038, 0.06) | ellipse(0.035, -0.04, 0.038, 0.06)
+    beak = polygon([(-0.065, -0.16), (0.065, -0.16), (0.0, -0.075)]).grow(0.022)
+    wing = ellipse(-0.40, 0.27, 0.13, 0.22, 0.28)
+    feathers = [
+        stroke([(0.26, 0.24), (0.42, 0.10), (0.52, -0.08), (0.56, -0.20)], 0.07, 0.035, bulge=0.04),
+        stroke([(0.30, 0.28), (0.50, 0.18), (0.64, 0.02), (0.70, -0.08)], 0.07, 0.035, bulge=0.04),
+        stroke([(0.32, 0.34), (0.54, 0.30), (0.70, 0.18), (0.78, 0.10)], 0.065, 0.03, bulge=0.035),
+    ]
+    legs = [capsule(x, 0.56, x, 0.70, 0.034) for x in (-0.15, 0.15)]
+    toes = [union(*(capsule(x, 0.70, x + dx, 0.78 - abs(dx) * 0.25, 0.03) for dx in (-0.075, 0.0, 0.075))) for x in (-0.15, 0.15)]
+
+    silhouette = union(figure, comb, wattle, wing, wing.mirrored(), *feathers, *legs, *toes)
+
+    for leg, foot in zip(legs, toes):
+        p.part(leg, feet_tone, shade=0.02, light=0.0)
+        p.part(foot, feet_tone, shade=0.025, light=0.0)
+    for plume in reversed(feathers):
+        p.part(plume, feather)
+    p.part(comb, comb_tone, shade=0.04)
+    p.part(figure, feather)
+    p.cast(head, body.grow(-0.02) - head, feather["shade"], 0.06, 0.6)
+    # Scallops on the breast: rows of small arcs a shade down from the plumage.
+    scallops = []
+    for y, count in ((0.30, 3), (0.42, 4), (0.54, 3)):
+        for i in range(count):
+            x = (i - (count - 1) / 2.0) * 0.13
+            scallops.append(stroke([(x - 0.045, y - 0.015), (x - 0.025, y + 0.015), (x + 0.025, y + 0.015), (x + 0.045, y - 0.015)], 0.009, 0.009, steps=8))
+    p.fill(union(*scallops), feather["shade"], clip=body.grow(-0.06) - head.grow(0.02))
+    for side in (wing, wing.mirrored()):
+        p.part(side, feather)
+    marks = union(*(stroke([(-0.47, y), (-0.42, y + 0.05), (-0.37, y + 0.08), (-0.33, y + 0.09)], 0.009, 0.007, steps=8) for y in (0.22, 0.32)))
+    for side, mark in ((wing, marks), (wing.mirrored(), marks.mirrored())):
+        p.fill(mark, feather["line"], clip=side.grow(-0.02))
+
+    p.part(wattle, comb_tone, shade=0.025, light=0.012)
+    p.part(beak, beak_tone, shade=0.025, light=0.015)
+    for side in (-1.0, 1.0):
+        eye(p, side * 0.145, -0.25, 0.072, 0.09, iris)
+        blush(p, side * 0.235, -0.11, 0.055, 0.032, cheek, head)
+    return finish(p, silhouette, np.asarray((0.44, 0.26, 0.28), np.float32))
+
+
 MASCOTS: dict[str, Callable[[int, Sequence[str]], tuple[np.ndarray, np.ndarray]]] = {
     "unicorn": unicorn,
     "fox": fox,
@@ -926,4 +1385,9 @@ MASCOTS: dict[str, Callable[[int, Sequence[str]], tuple[np.ndarray, np.ndarray]]
     "panda": panda,
     "penguin": penguin,
     "dragon": dragon,
+    "cow": cow,
+    "bicycle": bicycle,
+    "butterfly": butterfly,
+    "wolf": wolf,
+    "chicken": chicken,
 }

@@ -22,6 +22,7 @@ class CentrepieceRepositoryTest {
             listOf(
                 "brass_hub", "pearl", "moon", "gas_giant", "sun", "glass_marble",
                 "unicorn", "fox", "owl", "robot", "cat", "panda", "penguin", "dragon",
+                "cow", "bicycle", "butterfly", "wolf", "chicken",
             ),
             bundled.map { it.id },
         )

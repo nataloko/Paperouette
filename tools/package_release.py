@@ -25,7 +25,7 @@ EXPECTED_API = "37"
 # variants, whose layers deduplicate by content address.
 EXPECTED_ARTWORK_FILES = 948
 # The bundled centrepieces ship beside the artwork, outside the catalogue and its counts.
-EXPECTED_CENTREPIECES = 14
+EXPECTED_CENTREPIECES = 19
 EXPECTED_CATALOG_FILES = {
     "assets/catalog/catalog.json",
     "assets/catalog/checksums.json",

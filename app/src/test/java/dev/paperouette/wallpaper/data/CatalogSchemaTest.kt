@@ -117,7 +117,7 @@ class CatalogSchemaTest {
             assetFile("catalog/centrepieces.json").readText(),
         ).jsonObject.getValue("centrepieces").jsonArray.map { it.jsonObject }
 
-        assertEquals(14, entries.size)
+        assertEquals(19, entries.size)
         val ids = entries.map { it.getValue("id").jsonPrimitive.content }
         assertEquals(ids.size, ids.toSet().size)
         entries.forEach { entry ->

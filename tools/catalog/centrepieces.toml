@@ -37,8 +37,8 @@ label = "Marble"
 recipe = "glass_marble"
 colors = ["#1f5bff", "#ff8a1c", "#f5f0e6"]
 
-# Mascots, drawn in tools/artwork/mascots.py: flat, cel shaded characters edged by their own
-# outline rather than lit objects. The colours fill named slots; see each recipe for the order.
+# Mascots, drawn in tools/artwork/mascots.py: flat, cel shaded characters, and a bicycle, edged by
+# their own outline rather than lit objects. The colours fill named slots; see each recipe for the order.
 
 [[centrepiece]]
 id = "unicorn"
@@ -87,3 +87,38 @@ id = "dragon"
 label = "Dragon"
 recipe = "dragon"
 colors = ["#45c08a", "#ffe08a", "#8fd9c6", "#fff1c9", "#ff9ec4", "#ffb52e"]
+
+[[centrepiece]]
+id = "cow"
+label = "Cow"
+recipe = "cow"
+# coat, patches, muzzle and inner ears, horns, hooves, bell, collar, iris
+colors = ["#fbfbfb", "#2f2b36", "#ffb3c6", "#f3e2b0", "#5b4a52", "#ffc93c", "#e8434f", "#7a4a2b"]
+
+[[centrepiece]]
+id = "bicycle"
+label = "Bicycle"
+recipe = "bicycle"
+# frame, metal, tyres, leather, wicker, petals, flower centres and bell, leaves
+colors = ["#ff5a6e", "#e8eef7", "#3d4257", "#8a5a3a", "#e0a85a", "#ffb4dc", "#ffd93d", "#5fb85a"]
+
+[[centrepiece]]
+id = "butterfly"
+label = "Butterfly"
+recipe = "butterfly"
+# wing root, wing middle, forewing tip, hindwing tip, border and veins, dots, body, cheek, iris
+colors = ["#ffe14d", "#ff9a3c", "#ff5fa2", "#c86bff", "#7b4bd1", "#ffffff", "#b79cff", "#ff8fab", "#4fa8ff"]
+
+[[centrepiece]]
+id = "wolf"
+label = "Wolf"
+recipe = "wolf"
+# coat, pale mask and ruff, dark cap and tail tip, nose, cheek, iris
+colors = ["#9aa3b5", "#f2f3f7", "#5d6578", "#2c2d3a", "#ff9ec4", "#7fd0ff"]
+
+[[centrepiece]]
+id = "chicken"
+label = "Chicken"
+recipe = "chicken"
+# plumage, comb and wattle, beak, feet, cheek, iris
+colors = ["#fffaf2", "#ee3b3b", "#ffb22e", "#ff9d2e", "#ff9ec4", "#b8661a"]
