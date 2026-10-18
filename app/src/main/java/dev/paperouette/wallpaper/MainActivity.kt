@@ -91,8 +91,10 @@ class MainActivity : ComponentActivity() {
 
     /** Read straight away: the photo picker's grant is temporary and nothing here persists it. */
     private fun useCentrepiece(uri: Uri) {
+        // The application's resolver, so the copy does not hold on to this activity while it runs.
+        val resolver = applicationContext.contentResolver
         (application as PaperouetteApplication).centrepieceStore.start {
-            contentResolver.openInputStream(uri) ?: throw FileNotFoundException("Cannot read $uri")
+            resolver.openInputStream(uri) ?: throw FileNotFoundException("Cannot read $uri")
         }
     }
 

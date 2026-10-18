@@ -4,6 +4,7 @@ import android.graphics.BitmapFactory
 import dev.paperouette.wallpaper.model.Catalog
 import dev.paperouette.wallpaper.model.Design
 import dev.paperouette.wallpaper.model.Remix
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 import java.security.MessageDigest
@@ -409,8 +410,23 @@ class ArtworkImporter(
         }
     }
 
-    private fun InputStream.readBoundedBytes(limit: Int, tooLarge: String): ByteArray =
-        readBoundedBytes(limit, tooLarge, ::ensureRunning)
+    private fun InputStream.readBoundedBytes(limit: Int, tooLarge: String): ByteArray {
+        val output = ByteArrayOutputStream(minOf(limit, initialBufferSize(this)))
+        val buffer = ByteArray(COPY_BUFFER_BYTES)
+        var total = 0
+        while (true) {
+            ensureRunning()
+            val read = read(buffer)
+            if (read <= 0) break
+            if (read > limit - total) throw ImportException(tooLarge)
+            output.write(buffer, 0, read)
+            total += read
+        }
+        return output.toByteArray()
+    }
+
+    private fun initialBufferSize(stream: InputStream): Int =
+        runCatching { stream.available().coerceIn(32, COPY_BUFFER_BYTES) }.getOrDefault(32)
 
     private fun ensureRunning() {
         if (job?.isActive != true) throw CancellationException("Import cancelled")

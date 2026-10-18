@@ -154,6 +154,24 @@ class CentrepieceStoreTest {
         assertEquals(before, store.own.value)
         assertEquals(files, pngs().map { it.name })
         assertEquals(1, stored.get())
+        // The partial copy of the original is not left behind either.
+        assertTrue(File(root, "centrepiece").listFiles().orEmpty().none { it.name.endsWith(".tmp") })
+    }
+
+    /** A copy cut short is named as if it were whole, so choosing it again must not trust the name. */
+    @Test
+    fun choosingTheSamePictureAgainRepairsADamagedCopy() {
+        val store = store()
+        val bytes = encode(solid(200, 200, Color.BLUE))
+        runStart(store, bytes)
+        val file = pngs().single()
+        file.writeBytes(file.readBytes().copyOf(16))
+        assertNull(BitmapFactory.decodeFile(file.path))
+
+        assertEquals(CentrepieceStatus.Idle, runStart(store, bytes))
+
+        assertEquals(file.name, pngs().single().name)
+        assertNotNull(decode(store))
     }
 
     @Test

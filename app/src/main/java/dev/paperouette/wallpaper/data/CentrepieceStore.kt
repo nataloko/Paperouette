@@ -1,6 +1,9 @@
 package dev.paperouette.wallpaper.data
 
+import android.graphics.ImageDecoder
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
 import java.util.UUID
@@ -67,6 +70,9 @@ class CentrepieceStore(
             try {
                 val file = withContext(Dispatchers.IO) { store(open) }
                 _own.value = centrepieceOf(file)
+                // Only once the new picture is published, so nothing is sent looking for a file
+                // that has already gone; a crash before this is what the constructor's sweep is for.
+                withContext(Dispatchers.IO) { pictures().filter { it != file }.forEach(File::delete) }
                 onStored()
                 _status.value = CentrepieceStatus.Idle
             } catch (error: CancellationException) {
@@ -74,6 +80,10 @@ class CentrepieceStore(
                 throw error
             } catch (error: PictureException) {
                 _status.value = CentrepieceStatus.Failed(error.message.orEmpty())
+            } catch (_: OutOfMemoryError) {
+                // Caught here rather than left to the application scope, which would take the
+                // wallpaper down with the app.
+                _status.value = CentrepieceStatus.Failed("That picture is too large to use")
             } catch (_: Exception) {
                 _status.value = CentrepieceStatus.Failed("That picture could not be read")
             } finally {
@@ -88,34 +98,66 @@ class CentrepieceStore(
         if (_status.value is CentrepieceStatus.Failed) _status.value = CentrepieceStatus.Idle
     }
 
+    /**
+     * Copies, normalises and stores the picture, returning its file. The previous picture is left
+     * in place; the caller removes it once this one is published.
+     *
+     * The original goes to disk before it is decoded rather than into memory, so a large one never
+     * exists as a single array: the decoder reads from the file and is bounded to the size it is
+     * decoding to.
+     */
     private fun store(open: () -> InputStream): File {
-        val raw = open().use { stream ->
-            try {
-                stream.readBoundedBytes(MAX_BYTES, "That picture is too large")
-            } catch (error: ImportException) {
-                throw PictureException(error.message.orEmpty())
-            }
-        }
-        val png = CentrepieceNormaliser.normalise(raw)
-            ?: throw PictureException("That file is not a picture Paperouette can read")
         directory.mkdirs()
-        val digest = MessageDigest.getInstance("SHA-256").digest(png)
-            .joinToString("") { "%02x".format(it) }
-        val target = File(directory, "$digest.png")
+        val original = File(directory, ".${UUID.randomUUID()}$TEMP_SUFFIX")
         val temp = File(directory, ".${UUID.randomUUID()}$TEMP_SUFFIX")
         try {
-            temp.writeBytes(png)
-            if (target.exists()) {
-                temp.delete()
-                target.setLastModified(System.currentTimeMillis())
-            } else if (!temp.renameTo(target)) {
+            open().use { stream -> stream.copyBounded(original) }
+            val png = CentrepieceNormaliser.normalise(ImageDecoder.createSource(original))
+                ?: throw PictureException("That file is not a picture Paperouette can read")
+            val digest = MessageDigest.getInstance("SHA-256").digest(png)
+                .joinToString("") { "%02x".format(it) }
+            val target = File(directory, "$digest.png")
+            try {
+                // Synced before the rename, so a power cut cannot leave a short file under a name
+                // that claims to be complete. The rename replaces any file already there, which
+                // also repairs a damaged copy of the same picture chosen again.
+                FileOutputStream(temp).use { output ->
+                    output.write(png)
+                    output.fd.sync()
+                }
+            } catch (_: IOException) {
                 throw PictureException("That picture could not be saved")
             }
+            if (!temp.renameTo(target)) throw PictureException("That picture could not be saved")
+            return target
         } finally {
+            original.delete()
             temp.delete()
         }
-        pictures().filter { it != target }.forEach(File::delete)
-        return target
+    }
+
+    /** Copies at most [MAX_BYTES] into [file], telling a failure to save apart from one to read. */
+    private fun InputStream.copyBounded(file: File) {
+        val output = try {
+            FileOutputStream(file)
+        } catch (_: IOException) {
+            throw PictureException("That picture could not be saved")
+        }
+        output.use {
+            val buffer = ByteArray(COPY_BUFFER_BYTES)
+            var total = 0L
+            while (true) {
+                val read = read(buffer)
+                if (read <= 0) break
+                total += read
+                if (total > MAX_BYTES) throw PictureException("That picture is too large")
+                try {
+                    output.write(buffer, 0, read)
+                } catch (_: IOException) {
+                    throw PictureException("That picture could not be saved")
+                }
+            }
+        }
     }
 
     private fun pictures(): List<File> =
@@ -132,6 +174,7 @@ class CentrepieceStore(
     private companion object {
         const val DIRECTORY = "centrepiece"
         const val TEMP_SUFFIX = ".tmp"
-        const val MAX_BYTES = 64 * 1024 * 1024
+        const val MAX_BYTES = 64L * 1024 * 1024
+        const val COPY_BUFFER_BYTES = 64 * 1024
     }
 }

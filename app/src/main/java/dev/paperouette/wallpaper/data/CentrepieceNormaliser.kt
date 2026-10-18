@@ -10,7 +10,6 @@ import android.graphics.Rect
 import android.graphics.Shader
 import androidx.core.graphics.createBitmap
 import java.io.ByteArrayOutputStream
-import java.nio.ByteBuffer
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -28,25 +27,25 @@ internal object CentrepieceNormaliser {
     const val DECODE_EDGE = 2048
     const val MAX_EDGE = 1024
 
-    /** The PNG, or null when the bytes are not a picture this device can decode. */
-    fun normalise(raw: ByteArray): ByteArray? {
-        val decoded = decode(raw) ?: return null
+    /**
+     * The PNG, or null when [source] is not a picture this device can decode. Running out of
+     * memory is left to the caller, which can say so rather than blame the picture.
+     */
+    fun normalise(source: ImageDecoder.Source): ByteArray? {
+        val decoded = decode(source) ?: return null
         var square: Bitmap? = null
         try {
             square = if (hasTransparency(decoded)) pad(decoded) else circle(decoded)
             val output = ByteArrayOutputStream()
             if (!square.compress(Bitmap.CompressFormat.PNG, 100, output)) return null
             return output.toByteArray()
-        } catch (_: OutOfMemoryError) {
-            return null
         } finally {
             square?.recycle()
             decoded.recycle()
         }
     }
 
-    private fun decode(raw: ByteArray): Bitmap? = try {
-        val source = ImageDecoder.createSource(ByteBuffer.wrap(raw))
+    private fun decode(source: ImageDecoder.Source): Bitmap? = try {
         val decoded = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             decoder.isMutableRequired = true
@@ -65,8 +64,6 @@ internal object CentrepieceNormaliser {
             decoded.copy(Bitmap.Config.ARGB_8888, true).also { decoded.recycle() }
         }
     } catch (_: Exception) {
-        null
-    } catch (_: OutOfMemoryError) {
         null
     }
 
