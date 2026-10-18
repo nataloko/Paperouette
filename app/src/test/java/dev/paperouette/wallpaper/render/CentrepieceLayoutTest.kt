@@ -9,7 +9,12 @@ import dev.paperouette.wallpaper.model.RotationSpec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
 
 class CentrepieceLayoutTest {
     /** Where the shader draws the picture, in pixels: the middle and the width and height. */
@@ -129,6 +134,113 @@ class CentrepieceLayoutTest {
         assertNotNull(
             CentrepieceLayout.place(scene(), 1f, 0.45f, RotationCenter.Center, MotionState(), false, 0.1f),
         )
+    }
+
+    /**
+     * Replays the layer shader for one point of a picture: the scene point q lands on the screen
+     * offset `mirror * R(-angle) q`, because the shader maps a screen offset o to `R(angle) (mirror * o)`.
+     * Returns how far, in radians and signed, that point moved round the pivot between two angles.
+     */
+    private fun screenSweep(mirrorX: Float, from: Float, to: Float): Float {
+        fun place(angle: Float): Pair<Double, Double> {
+            val qx = 0.1
+            val qy = 0.03
+            val c = cos(-angle.toDouble())
+            val s = sin(-angle.toDouble())
+            return mirrorX * (c * qx - s * qy) to (s * qx + c * qy)
+        }
+        val (ax, ay) = place(from)
+        val (bx, by) = place(to)
+        return atan2(ax * by - ay * bx, ax * bx + ay * by).toFloat()
+    }
+
+    @Test
+    fun aTurningCentrepieceMovesRoundThePivotTheWayTheTopLayerDoes() {
+        val scene = scene()
+        val top = scene.layers.last()
+        val step = 1_000_000_000L
+        for (mirrored in listOf(false, true)) for (reversed in listOf(false, true)) {
+            for (spin in listOf(0f, 0.7f, -1.3f)) for (start in listOf(0L, 17L * step, 63L * step)) {
+                fun angleOf(nanos: Long) = LayerTransform.totalRotationRadians(
+                    top, nanos, spin, scene.inputRotationScaler, reversed,
+                )
+                fun centre(turn: CentrepieceTurn, nanos: Long) =
+                    CentrepieceLayout.rotation(scene, nanos, spin, reversed, mirrored, turn)
+
+                val layerSweep = screenSweep(if (mirrored) -1f else 1f, angleOf(start), angleOf(start + step))
+                val label = "mirrored=$mirrored reversed=$reversed spin=$spin start=$start"
+                assertTrue(label, abs(layerSweep) > 1e-3f)
+                val with = screenSweep(1f, centre(CentrepieceTurn.WITH, start), centre(CentrepieceTurn.WITH, start + step))
+                val against = screenSweep(
+                    1f,
+                    centre(CentrepieceTurn.AGAINST, start),
+                    centre(CentrepieceTurn.AGAINST, start + step),
+                )
+                assertEquals(label, layerSweep, with, 1e-5f)
+                assertEquals(label, -layerSweep, against, 1e-5f)
+            }
+        }
+    }
+
+    @Test
+    fun holdingStillIsNoAngleAtAnyTimeOrSpin() {
+        for (nanos in listOf(0L, 5_000_000_000L, 91_000_000_000L)) for (spin in listOf(0f, 2f, -4f)) {
+            assertEquals(
+                0f,
+                CentrepieceLayout.rotation(scene(), nanos, spin, false, false, CentrepieceTurn.STILL),
+                0f,
+            )
+        }
+    }
+
+    @Test
+    fun followingTheArtworkIsTheTopRotatingLayersAngleAndAgainstIsItsNegation() {
+        val scene = scene()
+        val top = scene.layers.last()
+        for (mirrored in listOf(false, true)) for (reversed in listOf(false, true)) {
+            for (spin in listOf(0f, 0.9f, -2.1f)) for (nanos in listOf(0L, 13_000_000_000L, 77_000_000_000L)) {
+                val angle = LayerTransform.totalRotationRadians(top, nanos, spin, scene.inputRotationScaler, reversed)
+                val sign = if (mirrored) -1f else 1f
+                val label = "mirrored=$mirrored reversed=$reversed spin=$spin nanos=$nanos"
+                assertEquals(
+                    label,
+                    angle * sign,
+                    CentrepieceLayout.rotation(scene, nanos, spin, reversed, mirrored, CentrepieceTurn.WITH),
+                    1e-6f,
+                )
+                assertEquals(
+                    label,
+                    -angle * sign,
+                    CentrepieceLayout.rotation(scene, nanos, spin, reversed, mirrored, CentrepieceTurn.AGAINST),
+                    1e-6f,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun theReferenceIsTheTopmostLayerThatTurnsEvenWhenSomethingStaticSitsAboveIt() {
+        val turning = scene()
+        val withStaticTop = turning.copy(layers = turning.layers + turning.layers.last().copy(rotation = null))
+        val nanos = 11_000_000_000L
+        assertEquals(
+            CentrepieceLayout.rotation(turning, nanos, 0.5f, false, false, CentrepieceTurn.WITH),
+            CentrepieceLayout.rotation(withStaticTop, nanos, 0.5f, false, false, CentrepieceTurn.WITH),
+            0f,
+        )
+    }
+
+    @Test
+    fun aSceneWithNothingTurningLeavesItStillWhateverIsAsked() {
+        val turning = scene()
+        val still = turning.copy(layers = turning.layers.map { it.copy(rotation = null) })
+        for (turn in CentrepieceTurn.entries) for (mirrored in listOf(false, true)) {
+            assertEquals(
+                0f,
+                CentrepieceLayout.rotation(still, 9_000_000_000L, 1.5f, true, mirrored, turn),
+                0f,
+            )
+        }
     }
 
     private fun scene() = Remix(

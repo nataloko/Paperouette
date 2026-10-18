@@ -16,6 +16,7 @@ import dev.paperouette.wallpaper.model.Layer
 import dev.paperouette.wallpaper.model.PaletteColors
 import dev.paperouette.wallpaper.model.PreviewAssets
 import dev.paperouette.wallpaper.model.Remix
+import dev.paperouette.wallpaper.render.CentrepieceTurn
 import dev.paperouette.wallpaper.render.MAX_ANIMATION_SPEED
 import java.io.File
 import java.io.IOException
@@ -600,6 +601,30 @@ class SettingsRepositoryTest {
             repository.settings.first { it.shuffleScope == ShuffleScope.FAVORITES }.shuffleScope,
         )
         assertEquals("FAVORITES", store.data.first()[stringPreferencesKey("shuffle_scope")])
+    }
+
+    @Test
+    fun theCentrepieceTurnIsKeptAndDefaultsSafely() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val file = context.newStoreFile("centrepiece-turn")
+        val store = PreferenceDataStoreFactory.create(scope = backgroundScope) { file }
+        store.edit { it[stringPreferencesKey("centrepiece_turn")] = "NOT_A_TURN" }
+        val repository = DataStoreSettingsRepository(
+            context = context,
+            catalogues = FakeCatalogue,
+            scope = backgroundScope,
+            dataStoreOverride = store,
+        )
+        runCurrent()
+
+        assertEquals(CentrepieceTurn.STILL, repository.settings.value.centrepieceTurn)
+
+        repository.update { it.copy(centrepieceTurn = CentrepieceTurn.AGAINST) }
+        assertEquals(
+            CentrepieceTurn.AGAINST,
+            repository.settings.first { it.centrepieceTurn == CentrepieceTurn.AGAINST }.centrepieceTurn,
+        )
+        assertEquals("AGAINST", store.data.first()[stringPreferencesKey("centrepiece_turn")])
     }
 
     @Test

@@ -18,6 +18,7 @@ import dev.paperouette.wallpaper.data.PaperouetteSettings
 import dev.paperouette.wallpaper.data.centrepieceFrame
 import dev.paperouette.wallpaper.motion.MotionController
 import dev.paperouette.wallpaper.render.CentrepieceFrame
+import dev.paperouette.wallpaper.render.CentrepieceTurn
 import dev.paperouette.wallpaper.render.EglRenderHost
 import dev.paperouette.wallpaper.render.FilterState
 import dev.paperouette.wallpaper.render.RenderFrameState
@@ -102,6 +103,7 @@ class PaperouetteWallpaperService : WallpaperService() {
                             centrepieceEnabled = false,
                             centrepieceId = "",
                             centrepieceSize = DEFAULT_CENTREPIECE_SIZE,
+                            centrepieceTurn = CentrepieceTurn.STILL,
                             favorites = emptySet(),
                         )
                     }

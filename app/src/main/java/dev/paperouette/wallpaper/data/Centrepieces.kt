@@ -37,7 +37,7 @@ fun centrepieceFrame(
     bundled: List<Centrepiece>,
     own: Centrepiece?,
 ): CentrepieceFrame? = resolveCentrepiece(settings, bundled, own)?.let {
-    CentrepieceFrame(it.source, settings.centrepieceSize)
+    CentrepieceFrame(it.source, settings.centrepieceSize, settings.centrepieceTurn)
 }
 
 /**

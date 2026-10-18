@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -31,6 +32,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -79,6 +81,7 @@ import dev.paperouette.wallpaper.data.MIN_CENTREPIECE_SIZE
 import dev.paperouette.wallpaper.data.PaperouetteSettings
 import dev.paperouette.wallpaper.data.resolveCentrepiece
 import dev.paperouette.wallpaper.model.Remix
+import dev.paperouette.wallpaper.render.CentrepieceTurn
 import dev.paperouette.wallpaper.render.MAX_ANIMATION_SPEED
 import dev.paperouette.wallpaper.render.RotationCenter
 import dev.paperouette.wallpaper.render.SceneCoverage
@@ -313,7 +316,7 @@ private fun FilterControls(
 }
 
 /**
- * A picture held at the centre of rotation, which never turns.
+ * A picture held at the centre of rotation, which holds still unless told to follow the artwork.
  *
  * The thumbnails are what [resolveCentrepiece] resolves to, so a fresh install shows the first one
  * selected even though nothing has been stored; tapping one stores it and turns the feature on.
@@ -336,7 +339,7 @@ private fun CentrepieceControls(
 
     PaperouetteToggleRow(
         title = "Centrepiece",
-        summary = "A picture at the centre that never turns",
+        summary = "A picture at the centre",
         checked = settings.centrepieceEnabled,
         modifier = Modifier.testTag("centrepiece_toggle"),
     ) { value -> onUpdate { it.copy(centrepieceEnabled = value) } }
@@ -381,6 +384,25 @@ private fun CentrepieceControls(
         valueLabel = { value -> "${(value * 100).roundToInt()}%" },
         modifier = Modifier.testTag("fader_centrepiece_size"),
     ) { value -> onUpdate { it.copy(centrepieceSize = value) } }
+    PaperouetteSectionLabel("Turn")
+    FlowRow(
+        Modifier.fillMaxWidth().selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        CentrepieceTurn.entries.forEach { turn ->
+            PaperouetteChoiceChip(
+                label = when (turn) {
+                    CentrepieceTurn.STILL -> "Hold still"
+                    CentrepieceTurn.WITH -> "With the artwork"
+                    CentrepieceTurn.AGAINST -> "Against the artwork"
+                },
+                selected = settings.centrepieceTurn == turn,
+                modifier = Modifier.testTag("centrepiece_turn_${turn.name.lowercase()}"),
+                onClick = { onUpdate { it.copy(centrepieceTurn = turn) } },
+            )
+        }
+    }
 }
 
 /** A round thumbnail in a 56 dp touch target, ringed in the accent while it is the chosen one. */

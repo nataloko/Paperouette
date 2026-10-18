@@ -17,6 +17,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -371,6 +372,31 @@ class PaperouetteUiTest {
 
     private fun mirrorIsOn(): Boolean =
         compose.onAllNodes(hasTestTag("mirror_toggle") and isOn()).fetchSemanticsNodes().isNotEmpty()
+
+    @Test
+    fun theCentrepieceTurnIsRememberedAcrossOpeningThePanelAgain() {
+        compose.onNodeWithTag("open_look").performClick()
+        compose.onNodeWithTag("look_tab_centrepiece").performClick()
+        compose.onNodeWithTag("centrepiece_turn_still").performScrollTo().assertIsSelected()
+
+        compose.onNodeWithTag("centrepiece_turn_against").performScrollTo().performClick()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodes(hasTestTag("centrepiece_turn_against") and isSelected())
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        // Choosing a direction is not a way of turning the picture on.
+        compose.onNodeWithTag("centrepiece_toggle").performScrollTo().assertIsOff()
+
+        compose.onNodeWithTag("close_look").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodes(hasTestTag("centrepiece_toggle")).fetchSemanticsNodes().isEmpty()
+        }
+        compose.onNodeWithTag("open_look").performClick()
+        compose.onNodeWithTag("look_tab_centrepiece").performClick()
+
+        compose.onNodeWithTag("centrepiece_turn_against").performScrollTo().assertIsSelected()
+        compose.onNodeWithTag("centrepiece_turn_still").performScrollTo().assertIsNotSelected()
+    }
 
     @Test
     fun theCentrepieceChoiceIsRememberedAcrossOpeningThePanelAgain() {

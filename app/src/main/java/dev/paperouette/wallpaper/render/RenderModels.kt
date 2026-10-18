@@ -84,7 +84,7 @@ data class RenderFrameState(
     val animationPaused: Boolean = false,
     /** How fast the scene runs its own catalogued animation; 0 holds it still. */
     val animationSpeed: Float = DEFAULT_ANIMATION_SPEED,
-    /** A picture held at the centre of rotation, on top of the artwork, that never turns. */
+    /** A picture held at the centre of rotation, on top of the artwork, that holds still unless set to turn. */
     val centrepiece: CentrepieceFrame? = null,
 )
 
@@ -92,7 +92,14 @@ data class RenderFrameState(
  * A picture drawn over the artwork at the centre of rotation. [size] is the fraction of the
  * screen's shorter side that the picture spans.
  */
-data class CentrepieceFrame(val source: ImageSource, val size: Float)
+data class CentrepieceFrame(
+    val source: ImageSource,
+    val size: Float,
+    val turn: CentrepieceTurn = CentrepieceTurn.STILL,
+)
+
+/** Whether the centrepiece holds still, or turns with the artwork's direction or against it. */
+enum class CentrepieceTurn { STILL, WITH, AGAINST }
 
 const val DEFAULT_ANIMATION_SPEED = 1f
 const val MAX_ANIMATION_SPEED = 3f
@@ -525,5 +532,35 @@ internal object CentrepieceLayout {
             parallaxX = rawX.coerceIn(-allowance, allowance) * mirrorSign,
             parallaxY = rawY.coerceIn(-allowance, allowance),
         )
+    }
+
+    /**
+     * The turn the centrepiece is drawn at, in the layer shader's own `uRotation`.
+     *
+     * The reference is the topmost layer that turns, given exactly the angle the layer itself
+     * gets, so the picture follows the scene's animation, Speed, Reverse and the user's spin.
+     * A mirrored layer is drawn through `uMirror` and so appears to turn the other way on
+     * screen, while the centrepiece is never mirrored: its angle takes the sign the mirror gives
+     * the layer. A scene with nothing turning leaves it still.
+     */
+    fun rotation(
+        scene: Remix,
+        monotonicNanos: Long,
+        spinRadians: Float,
+        reversed: Boolean,
+        mirrored: Boolean,
+        turn: CentrepieceTurn,
+    ): Float {
+        if (turn == CentrepieceTurn.STILL) return 0f
+        val reference = scene.layers.lastOrNull { it.rotation != null } ?: return 0f
+        val angle = LayerTransform.totalRotationRadians(
+            layer = reference,
+            monotonicNanos = monotonicNanos,
+            spinRadians = spinRadians,
+            inputRotationScaler = scene.inputRotationScaler,
+            reversed = reversed,
+        )
+        val mirrorSign = if (mirrored) -1f else 1f
+        return if (turn == CentrepieceTurn.WITH) angle * mirrorSign else -angle * mirrorSign
     }
 }

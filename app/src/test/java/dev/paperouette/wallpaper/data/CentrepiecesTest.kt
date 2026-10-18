@@ -6,6 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
+import dev.paperouette.wallpaper.render.CentrepieceTurn
 import org.junit.Test
 
 class CentrepiecesTest {
@@ -53,6 +54,14 @@ class CentrepiecesTest {
         val frame = centrepieceFrame(on.copy(centrepieceId = "pearl", centrepieceSize = 0.4f), bundled, null)!!
         assertEquals(bundled[1].source, frame.source)
         assertEquals(0.4f, frame.size, 0f)
+    }
+
+    @Test
+    fun theFrameCarriesTheTurn() {
+        assertEquals(CentrepieceTurn.STILL, centrepieceFrame(on, bundled, null)!!.turn)
+        CentrepieceTurn.entries.forEach { turn ->
+            assertEquals(turn, centrepieceFrame(on.copy(centrepieceTurn = turn), bundled, null)!!.turn)
+        }
     }
 
     private fun entry(id: String, url: String = "assets/centrepieces/$id.webp") =

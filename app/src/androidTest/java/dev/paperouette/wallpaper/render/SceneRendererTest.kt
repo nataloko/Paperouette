@@ -437,6 +437,40 @@ class SceneRendererTest {
         }
     }
 
+    /**
+     * A turning centrepiece changes in its middle between two times, whichever way it turns, and
+     * the two directions disagree with each other. A quarter of the period turns the two-tone
+     * picture through a right angle, so the halves swap sides.
+     */
+    @Test
+    fun aTurningCentrepieceFollowsTheArtworkInEitherDirection() {
+        val remix = catalogue.remix("kleinian_hue_indra")
+        val quarter = 420L * 1_000_000_000L / 4
+        val picture = twoToneFile("turning")
+
+        OffscreenRenderer(context).use { renderer ->
+            val at = mutableMapOf<CentrepieceTurn, Pair<PixelFrame, PixelFrame>>()
+            for (turn in CentrepieceTurn.entries) {
+                val frame = CentrepieceFrame(picture, size = 0.5f, turn = turn)
+                at[turn] = renderer.render(remix, monotonicNanos = 0L, centrepiece = frame) to
+                    renderer.render(remix, monotonicNanos = quarter, centrepiece = frame)
+            }
+            val still = at.getValue(CentrepieceTurn.STILL)
+            assertEquals(0f, still.first.regionError(still.second, 60, 130, 120, 190), 0f)
+            for (turn in listOf(CentrepieceTurn.WITH, CentrepieceTurn.AGAINST)) {
+                val (first, second) = at.getValue(turn)
+                val inner = first.regionError(second, 60, 130, 120, 190)
+                assertTrue("$turn did not turn: error $inner", inner > 1f)
+            }
+            val with = at.getValue(CentrepieceTurn.WITH).second
+            val against = at.getValue(CentrepieceTurn.AGAINST).second
+            assertTrue(
+                "with and against drew the same picture",
+                with.regionError(against, 60, 130, 120, 190) > 1f,
+            )
+        }
+    }
+
     /** Mirror reflects the artwork and nothing else: a logo must still read the right way round. */
     @Test
     fun aMirroredSceneKeepsItsCentrepieceTheRightWayRound() {

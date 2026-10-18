@@ -16,6 +16,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import dev.paperouette.wallpaper.model.Remix
+import dev.paperouette.wallpaper.render.CentrepieceTurn
 import dev.paperouette.wallpaper.render.DEFAULT_ANIMATION_SPEED
 import dev.paperouette.wallpaper.render.MAX_ANIMATION_SPEED
 import java.io.IOException
@@ -71,6 +72,8 @@ data class PaperouetteSettings(
     val centrepieceId: String = "",
     /** The picture's diameter as a fraction of the screen's shorter side. */
     val centrepieceSize: Float = DEFAULT_CENTREPIECE_SIZE,
+    /** Whether the picture holds still or turns with the artwork, or against it. */
+    val centrepieceTurn: CentrepieceTurn = CentrepieceTurn.STILL,
     /** How fast the scene runs its own animation; 0 holds it still but still answers the hand. */
     val animationSpeed: Float = DEFAULT_ANIMATION_SPEED,
     /**
@@ -447,6 +450,7 @@ class DataStoreSettingsRepository(
             preferences[Keys.CENTREPIECE_ID] = updated.centrepieceId
             preferences[Keys.CENTREPIECE_SIZE] =
                 updated.centrepieceSize.coerceIn(MIN_CENTREPIECE_SIZE, MAX_CENTREPIECE_SIZE)
+            preferences[Keys.CENTREPIECE_TURN] = updated.centrepieceTurn.name
             preferences[Keys.ANIMATION_SPEED] =
                 updated.animationSpeed.coerceIn(0f, MAX_ANIMATION_SPEED)
             val hours = updated.randomChangeHours.coerceIn(0, MAX_RANDOM_CHANGE_HOURS)
@@ -567,6 +571,9 @@ class DataStoreSettingsRepository(
             0,
             0..MAX_RANDOM_CHANGE_HOURS,
         ),
+        centrepieceTurn = preferences[Keys.CENTREPIECE_TURN]
+            ?.let { stored -> runCatching { CentrepieceTurn.valueOf(stored) }.getOrNull() }
+            ?: CentrepieceTurn.STILL,
         shuffleScope = preferences[Keys.SHUFFLE_SCOPE]
             ?.let { stored -> runCatching { ShuffleScope.valueOf(stored) }.getOrNull() }
             ?: ShuffleScope.EVERYTHING,
@@ -628,6 +635,7 @@ class DataStoreSettingsRepository(
         val CENTREPIECE_ENABLED = booleanPreferencesKey("centrepiece_enabled")
         val CENTREPIECE_ID = stringPreferencesKey("centrepiece_id")
         val CENTREPIECE_SIZE = floatPreferencesKey("centrepiece_size")
+        val CENTREPIECE_TURN = stringPreferencesKey("centrepiece_turn")
         val ANIMATION_SPEED = floatPreferencesKey("animation_speed")
         val RANDOM_CHANGE_HOURS = intPreferencesKey("random_change_hours")
         val SHUFFLE_SCOPE = stringPreferencesKey("shuffle_scope")

@@ -489,15 +489,24 @@ class SceneRenderer(private val context: Context) {
             null
         }
         if (picture != null && placement != null) {
-            // Plain colour, no turn and no reflection: it is the one thing on the glass that holds
-            // still, and the parallax already carries the mirror so its middle follows the artwork's.
+            // Plain colour and no reflection; the parallax already carries the mirror so its middle
+            // follows the artwork's. It turns about that middle, since the shader rotates after the
+            // parallax, and holds still unless the user asked it to follow the artwork.
+            val turn = CentrepieceLayout.rotation(
+                scene = scene,
+                monotonicNanos = monotonicNanos,
+                spinRadians = motion.spinRadians,
+                reversed = rotationReversed,
+                mirrored = mirrored,
+                turn = centrepiece?.turn ?: CentrepieceTurn.STILL,
+            )
             GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
             GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, picture.texture)
             GLES30.glUniform1f(uniforms.ramped, 0f)
             GLES30.glUniform1f(uniforms.cyclic, 0f)
-            GLES30.glUniform1f(uniforms.rotation, 0f)
+            GLES30.glUniform1f(uniforms.rotation, turn)
             GLES30.glUniform2f(uniforms.mirror, 1f, 1f)
             GLES30.glUniform2f(uniforms.parallax, placement.parallaxX, placement.parallaxY)
             GLES30.glUniform4f(
