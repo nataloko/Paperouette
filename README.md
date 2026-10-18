@@ -65,11 +65,12 @@ asks for anything outside itself.
 ## A centrepiece
 
 The **Centrepiece** tab in the Look panel holds a picture at the centre of
-rotation while the artwork turns around it. Fourteen are bundled, generated
+rotation while the artwork turns around it. Nineteen are bundled, generated
 alongside the rest of the collection: six lit objects (a brass hub, a pearl, a
-moon, a gas giant, a sun and a glass marble) and eight mascots (a rainbow
-unicorn, a fox, an owl, a robot, a cat, a panda, a penguin and a baby dragon).
-You can also choose one of your own photos. A picture with a transparent
+moon, a gas giant, a sun and a glass marble) and thirteen cartoon pictures (a
+rainbow unicorn, a fox, an owl, a robot, a cat, a panda, a penguin, a baby
+dragon, a cow, a butterfly, a wolf, a chicken and a toy bicycle). You can also
+choose one of your own photos. A picture with a transparent
 background, such as a logo, keeps its own outline; an opaque photo is cut to a
 circle.
 
@@ -150,7 +151,7 @@ git diff --exit-code -- app/src/main/assets/catalog
 
 Only the manifests are tracked. Because `checksums.json` contains the
 SHA-256 of every generated image, and `centrepieces.json` that of each of the
-fourteen centrepieces, a clean diff confirms that all 962 images were reproduced
+nineteen centrepieces, a clean diff confirms that all 967 images were reproduced
 byte for byte.
 
 That byte-for-byte promise applies on the same machine, not between different
