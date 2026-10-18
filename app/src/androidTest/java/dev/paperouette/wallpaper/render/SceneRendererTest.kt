@@ -9,10 +9,14 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.paperouette.wallpaper.data.ArtworkPaths
 import dev.paperouette.wallpaper.data.BundledCatalogRepository
+import dev.paperouette.wallpaper.data.ImageSource
 import dev.paperouette.wallpaper.data.openStream
 import dev.paperouette.wallpaper.model.Remix
 import kotlin.math.max
+import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -408,6 +412,116 @@ class SceneRendererTest {
         if (cropped !== bitmap) cropped.recycle()
         bitmap.recycle()
         return PixelFrame(width, height, pixels)
+    }
+
+    /**
+     * The centrepiece never turns, so on a rotating scene its middle must come out identical at
+     * two times while the artwork around it moves. `kleinian_hue_indra` is a single turning layer.
+     */
+    @Test
+    fun aCentrepieceHoldsStillWhileTheArtworkTurns() {
+        val remix = catalogue.remix("kleinian_hue_indra")
+        val quarter = 420L * 1_000_000_000L / 4
+        val centrepiece = CentrepieceFrame(twoToneFile("still"), size = 0.5f)
+
+        OffscreenRenderer(context).use { renderer ->
+            val first = renderer.render(remix, monotonicNanos = 0L, centrepiece = centrepiece)
+            val second = renderer.render(remix, monotonicNanos = quarter, centrepiece = centrepiece)
+
+            assertTrue(
+                "the artwork outside the centrepiece must move",
+                first.meanAbsoluteRgbError(second) > 0.01f,
+            )
+            val inner = first.regionError(second, 60, 130, 120, 190)
+            assertEquals("the centrepiece moved: error $inner", 0f, inner, 0f)
+        }
+    }
+
+    /** Mirror reflects the artwork and nothing else: a logo must still read the right way round. */
+    @Test
+    fun aMirroredSceneKeepsItsCentrepieceTheRightWayRound() {
+        val remix = catalogue.remix("taffy_hue_sorbet")
+        val centrepiece = CentrepieceFrame(twoToneFile("mirror"), size = 0.5f)
+
+        OffscreenRenderer(context).use { renderer ->
+            listOf(false, true).forEach { mirrored ->
+                val frame = renderer.render(remix, mirrored = mirrored, centrepiece = centrepiece)
+                val left = frame.pixels[160 * frame.width + 70]
+                val right = frame.pixels[160 * frame.width + 110]
+                assertTrue("left half is not red with mirrored=$mirrored", isRed(left))
+                assertTrue("right half is not blue with mirrored=$mirrored", isBlue(right))
+            }
+        }
+    }
+
+    @Test
+    fun aCentrepieceThatCannotBeLoadedIsSkippedAndALaterOneStillLoads() {
+        val remix = catalogue.remix("taffy_hue_sorbet")
+        val missing = CentrepieceFrame(
+            ImageSource(ImageSource.Kind.IMPORTED, File(context.cacheDir, "absent.png").path),
+            size = 0.5f,
+        )
+        val valid = CentrepieceFrame(twoToneFile("later"), size = 0.5f)
+
+        OffscreenRenderer(context).use { renderer ->
+            val plain = renderer.render(remix)
+            val skipped = renderer.render(remix, centrepiece = missing)
+            assertTrue("a missing centrepiece changed the frame", plain.pixels.contentEquals(skipped.pixels))
+            assertNull(renderer.debugSnapshot().centrepieceKey)
+            // Again, for the remembered failure.
+            renderer.render(remix, centrepiece = missing)
+
+            val drawn = renderer.render(remix, centrepiece = valid)
+            assertEquals(valid.source.cacheKey, renderer.debugSnapshot().centrepieceKey)
+            assertTrue("the valid centrepiece was not drawn", plain.meanAbsoluteRgbError(drawn) > 0.01f)
+        }
+    }
+
+    @Test
+    fun trimmingMemoryReleasesTheCentrepieceAndItReloadsOnTheNextFrame() {
+        val remix = catalogue.remix("taffy_hue_sorbet")
+        val centrepiece = CentrepieceFrame(twoToneFile("trim"), size = 0.5f)
+
+        OffscreenRenderer(context, width = 72, height = 128).use { renderer ->
+            renderer.render(remix, centrepiece = centrepiece)
+            assertNotNull(renderer.debugSnapshot().centrepieceKey)
+            renderer.trimMemory()
+            assertNull(renderer.debugSnapshot().centrepieceKey)
+            renderer.render(remix, centrepiece = centrepiece)
+            assertEquals(centrepiece.source.cacheKey, renderer.debugSnapshot().centrepieceKey)
+            renderer.render(remix)
+            assertNull(renderer.debugSnapshot().centrepieceKey)
+        }
+    }
+
+    /** A 64 pixel square, opaque red on the left half and blue on the right. */
+    private fun twoToneFile(name: String): ImageSource {
+        val file = File(InstrumentationRegistry.getInstrumentation().context.cacheDir, "$name.png")
+        val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        for (y in 0 until 64) {
+            for (x in 0 until 64) bitmap.setPixel(x, y, if (x < 32) 0xFFFF0000.toInt() else 0xFF0000FF.toInt())
+        }
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        bitmap.recycle()
+        return ImageSource(ImageSource.Kind.IMPORTED, file.path)
+    }
+
+    private fun isRed(pixel: Int) = (pixel shr 16 and 0xff) > 200 && (pixel and 0xff) < 60
+
+    private fun isBlue(pixel: Int) = (pixel and 0xff) > 200 && (pixel shr 16 and 0xff) < 60
+
+    private fun PixelFrame.regionError(other: PixelFrame, left: Int, top: Int, right: Int, bottom: Int): Float {
+        var error = 0L
+        for (y in top until bottom) {
+            for (x in left until right) {
+                val first = pixels[y * width + x]
+                val second = other.pixels[y * width + x]
+                error += kotlin.math.abs((first shr 16 and 0xff) - (second shr 16 and 0xff))
+                error += kotlin.math.abs((first shr 8 and 0xff) - (second shr 8 and 0xff))
+                error += kotlin.math.abs((first and 0xff) - (second and 0xff))
+            }
+        }
+        return error.toFloat()
     }
 
     /** How much of the artwork the renderer keeps for [remix], via the renderer's own rule. */

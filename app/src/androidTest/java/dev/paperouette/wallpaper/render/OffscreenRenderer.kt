@@ -67,6 +67,7 @@ internal class OffscreenRenderer(
         monotonicNanos: Long = 0L,
         mirrored: Boolean = false,
         rotationReversed: Boolean = false,
+        centrepiece: CentrepieceFrame? = null,
     ): PixelFrame {
         renderer.render(
             scene = remix,
@@ -77,6 +78,7 @@ internal class OffscreenRenderer(
             rotationCenter = rotationCenter,
             mirrored = mirrored,
             rotationReversed = rotationReversed,
+            centrepiece = centrepiece,
         )
         GLES30.glFinish()
         val bytes = ByteBuffer.allocateDirect(width * height * 4).order(ByteOrder.nativeOrder())

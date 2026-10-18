@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.opengl.GLES30
 import android.opengl.GLUtils
+import android.util.Log
 import dev.paperouette.wallpaper.data.ArtworkPaths
 import dev.paperouette.wallpaper.data.ImageSource
 import dev.paperouette.wallpaper.data.openStream
@@ -64,6 +65,7 @@ class SceneRenderer(private val context: Context) {
         val sceneId: String?,
         val textureIdsByKey: Map<String, Int>,
         val framebufferCount: Int,
+        val centrepieceKey: String?,
     )
 
     internal class SceneLoadException(
@@ -90,6 +92,13 @@ class SceneRenderer(private val context: Context) {
     /** Each ramp's average colour, for a cyclic layer filtered past the point of resolving. */
     private var sceneRampMeans = emptyList<FloatArray>()
     private var sceneAspect = 1f
+
+    /** The centrepiece's own texture, outside [texturesByKey] so a scene switch never evicts it. */
+    private var centrepieceTexture: TextureLayer? = null
+    private var centrepieceKey: String? = null
+
+    /** A centrepiece that failed to load, so it is not retried on every frame. */
+    private var failedCentrepieceKey: String? = null
     private val sceneFramebuffer = Framebuffer()
     private val blurFramebuffer = Framebuffer()
 
@@ -158,10 +167,13 @@ class SceneRenderer(private val context: Context) {
         rotationCenter: RotationCenter = RotationCenter.Center,
         mirrored: Boolean = false,
         rotationReversed: Boolean = false,
+        centrepiece: CentrepieceFrame? = null,
     ) {
         check(layerProgram != 0) { "Renderer is not initialized" }
         val requiredBudget = max(viewport.width, viewport.height)
         if (scene.id != sceneId || requiredBudget > textureBudget) loadScene(scene, requiredBudget)
+        val drawnCentrepiece = centrepiece?.takeIf { it.size.isFinite() && it.size > 0f }
+        syncCentrepiece(drawnCentrepiece?.source)
 
         val normalizedFilters = filters.normalized()
         // The launcher's zoom darkens the artwork along with closing it in, so whatever is drawn
@@ -189,6 +201,7 @@ class SceneRenderer(private val context: Context) {
                 rotationReversed,
                 0f,
                 0f,
+                drawnCentrepiece,
             )
 
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, blurFramebuffer.framebuffer)
@@ -227,6 +240,7 @@ class SceneRenderer(private val context: Context) {
                 rotationReversed = rotationReversed,
                 dim = effectiveDim,
                 grayscale = normalizedFilters.grayscale,
+                centrepiece = drawnCentrepiece,
             )
         }
         checkGl("render ${scene.id}")
@@ -293,6 +307,38 @@ class SceneRenderer(private val context: Context) {
             }
             throw if (error is SceneLoadException) error else SceneLoadException(loadingPath, error)
         }
+    }
+
+    /**
+     * Keeps the centrepiece texture in step with what was asked for. An optional overlay must
+     * never stop the wallpaper drawing, so a failed load is logged and skipped rather than thrown.
+     */
+    private fun syncCentrepiece(source: ImageSource?) {
+        if (source == null) {
+            releaseCentrepiece()
+            failedCentrepieceKey = null
+            return
+        }
+        val key = source.cacheKey
+        if (key == centrepieceKey || key == failedCentrepieceKey) return
+        releaseCentrepiece()
+        failedCentrepieceKey = null
+        try {
+            centrepieceTexture = loadTexture(source)
+            centrepieceKey = key
+        } catch (error: Throwable) {
+            Log.w(TAG, "Centrepiece ${source.path} could not be loaded; drawing without it", error)
+            while (GLES30.glGetError() != GLES30.GL_NO_ERROR) {
+                // Clear errors from the failed upload so the scene still draws.
+            }
+            failedCentrepieceKey = key
+        }
+    }
+
+    private fun releaseCentrepiece() {
+        centrepieceTexture?.let { deleteTextures(listOf(it)) }
+        centrepieceTexture = null
+        centrepieceKey = null
     }
 
     private fun loadTexture(source: ImageSource): TextureLayer {
@@ -366,6 +412,7 @@ class SceneRenderer(private val context: Context) {
         rotationReversed: Boolean,
         dim: Float,
         grayscale: Float,
+        centrepiece: CentrepieceFrame? = null,
     ) {
         val uniforms = requireNotNull(layerUniforms)
         check(scene.layers.size == sceneTextures.size) { "Scene textures are incomplete" }
@@ -424,6 +471,41 @@ class SceneRenderer(private val context: Context) {
                 subset.yRatio,
                 subset.sceneWidthRatio,
                 subset.sceneHeightRatio,
+            )
+            GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+        }
+        val picture = centrepieceTexture
+        val placement = if (picture != null && centrepiece != null) {
+            CentrepieceLayout.place(
+                scene = scene,
+                sceneAspect = sceneAspect,
+                viewportAspect = viewportAspect,
+                pivot = pivot,
+                motion = motion,
+                mirrored = mirrored,
+                size = centrepiece.size,
+            )
+        } else {
+            null
+        }
+        if (picture != null && placement != null) {
+            // Plain colour, no turn and no reflection: it is the one thing on the glass that holds
+            // still, and the parallax already carries the mirror so its middle follows the artwork's.
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, picture.texture)
+            GLES30.glUniform1f(uniforms.ramped, 0f)
+            GLES30.glUniform1f(uniforms.cyclic, 0f)
+            GLES30.glUniform1f(uniforms.rotation, 0f)
+            GLES30.glUniform2f(uniforms.mirror, 1f, 1f)
+            GLES30.glUniform2f(uniforms.parallax, placement.parallaxX, placement.parallaxY)
+            GLES30.glUniform4f(
+                uniforms.subset,
+                placement.subsetX,
+                placement.subsetY,
+                placement.side,
+                placement.side,
             )
             GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
         }
@@ -524,6 +606,7 @@ class SceneRenderer(private val context: Context) {
         sceneId = sceneId,
         textureIdsByKey = texturesByKey.mapValues { it.value.texture },
         framebufferCount = listOf(sceneFramebuffer, blurFramebuffer).count { it.framebuffer != 0 },
+        centrepieceKey = centrepieceKey,
     )
 
     private fun releaseTextures() {
@@ -534,6 +617,8 @@ class SceneRenderer(private val context: Context) {
         sceneRamps = emptyList()
         sceneRampMeans = emptyList()
         sceneId = null
+        releaseCentrepiece()
+        failedCentrepieceKey = null
     }
 
     private fun deleteRamps(ramps: Collection<Int>) {
@@ -651,6 +736,8 @@ class SceneRenderer(private val context: Context) {
     }
 
     private companion object {
+        const val TAG = "PaperouetteGL"
+
         const val BLUR_EPSILON = 0.001f
 
         /** Stands in for a layer that has no ramp, where the uniform is never read. */

@@ -85,6 +85,7 @@ internal class EglRenderHost(
                     rotationCenter = state.rotationCenter,
                     mirrored = state.mirrored,
                     rotationReversed = state.rotationReversed,
+                    centrepiece = state.centrepiece,
                 )
                 if (!EGL14.eglSwapBuffers(display, surface)) {
                     throw EglFailure(EGL14.eglGetError(), "eglSwapBuffers")

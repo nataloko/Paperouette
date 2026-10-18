@@ -1,5 +1,6 @@
 package dev.paperouette.wallpaper.render
 
+import dev.paperouette.wallpaper.data.ImageSource
 import dev.paperouette.wallpaper.model.Layer
 import dev.paperouette.wallpaper.model.PaletteColors
 import dev.paperouette.wallpaper.model.RampStop
@@ -83,7 +84,15 @@ data class RenderFrameState(
     val animationPaused: Boolean = false,
     /** How fast the scene runs its own catalogued animation; 0 holds it still. */
     val animationSpeed: Float = DEFAULT_ANIMATION_SPEED,
+    /** A picture held at the centre of rotation, on top of the artwork, that never turns. */
+    val centrepiece: CentrepieceFrame? = null,
 )
+
+/**
+ * A picture drawn over the artwork at the centre of rotation. [size] is the fraction of the
+ * screen's shorter side that the picture spans.
+ */
+data class CentrepieceFrame(val source: ImageSource, val size: Float)
 
 const val DEFAULT_ANIMATION_SPEED = 1f
 const val MAX_ANIMATION_SPEED = 3f
@@ -464,4 +473,57 @@ internal object SceneCoverage {
         0.5f - subset.yRatio,
         subset.yRatio + subset.sceneHeightRatio - 0.5f,
     )
+}
+
+/**
+ * Where the centrepiece is drawn, as the layer shader's own inputs.
+ *
+ * Scene units are isotropic on screen: [SceneCoverage.window] cover-fits a square scene to the
+ * viewport and any shrink scales both axes together, so the window's shape is the viewport's
+ * and a square subset in scene units is square in pixels.
+ */
+internal object CentrepieceLayout {
+    /** [subsetX] and [subsetY] are the square's corner in scene units, [side] its edge. */
+    data class Placement(
+        val subsetX: Float,
+        val subsetY: Float,
+        val side: Float,
+        val parallaxX: Float,
+        val parallaxY: Float,
+    )
+
+    /**
+     * The placement for a picture of [size] (fraction of the shorter screen side), or null when
+     * there is nothing to draw.
+     *
+     * The side is measured against the window before the launcher's zoom, so wherever the pivot
+     * sits the picture spans the same share of the screen, and it then grows with the zoom
+     * because it is drawn through the zoomed window like the layers. Parallax follows the
+     * topmost layer, clamped as the layers are, so the picture's middle stays on the artwork's.
+     * It is never mirrored: the shader is given no reflection, and the parallax is flipped
+     * instead so its middle lands where a mirrored artwork's does.
+     */
+    fun place(
+        scene: Remix,
+        sceneAspect: Float,
+        viewportAspect: Float,
+        pivot: RotationCenter,
+        motion: MotionState,
+        mirrored: Boolean,
+        size: Float,
+    ): Placement? {
+        if (!size.isFinite() || size <= 0f) return null
+        val framed = SceneCoverage.window(scene, sceneAspect, viewportAspect, pivot.sanitized())
+        val side = size.coerceAtMost(1f) * minOf(framed.x, framed.y)
+        val (rawX, rawY) = LayerTransform.parallax(scene.layers.last(), motion)
+        val allowance = framed.panAllowance
+        val mirrorSign = if (mirrored) -1f else 1f
+        return Placement(
+            subsetX = 0.5f - side / 2f,
+            subsetY = 0.5f - side / 2f,
+            side = side,
+            parallaxX = rawX.coerceIn(-allowance, allowance) * mirrorSign,
+            parallaxY = rawY.coerceIn(-allowance, allowance),
+        )
+    }
 }
