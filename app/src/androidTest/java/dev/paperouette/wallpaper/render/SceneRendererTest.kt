@@ -496,7 +496,8 @@ class SceneRendererTest {
 
     /** A 64 pixel square, opaque red on the left half and blue on the right. */
     private fun twoToneFile(name: String): ImageSource {
-        val file = File(InstrumentationRegistry.getInstrumentation().context.cacheDir, "$name.png")
+        // The app's own cache: the test package has no data directory of its own to write into.
+        val file = File(context.cacheDir, "$name.png")
         val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
         for (y in 0 until 64) {
             for (x in 0 until 64) bitmap.setPixel(x, y, if (x < 32) 0xFFFF0000.toInt() else 0xFF0000FF.toInt())
