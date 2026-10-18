@@ -10,12 +10,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import dev.paperouette.wallpaper.data.DocumentTreeImportSource
 import dev.paperouette.wallpaper.data.ImportSource
 import dev.paperouette.wallpaper.data.ZipImportSource
 import dev.paperouette.wallpaper.ui.PaperouetteApp
 import dev.paperouette.wallpaper.wallpaper.PaperouetteWallpaperService
+import java.io.FileNotFoundException
 
 class MainActivity : ComponentActivity() {
     private val filePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -24,6 +26,10 @@ class MainActivity : ComponentActivity() {
 
     private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         uri?.let(::importFolder)
+    }
+
+    private val centrepiecePicker = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        uri?.let(::useCentrepiece)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -42,9 +48,11 @@ class MainActivity : ComponentActivity() {
                 repository = application.settings,
                 importer = application.importer,
                 centrepieces = application.centrepieces,
+                centrepieceStore = application.centrepieceStore,
                 onApplyWallpaper = ::openWallpaperPreview,
                 onChooseFile = ::chooseFile,
                 onChooseFolder = ::chooseFolder,
+                onChooseCentrepiece = ::chooseCentrepiece,
             )
         }
     }
@@ -75,6 +83,17 @@ class MainActivity : ComponentActivity() {
 
     private fun chooseFolder() {
         folderPicker.launch(null)
+    }
+
+    private fun chooseCentrepiece() {
+        centrepiecePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
+
+    /** Read straight away: the photo picker's grant is temporary and nothing here persists it. */
+    private fun useCentrepiece(uri: Uri) {
+        (application as PaperouetteApplication).centrepieceStore.start {
+            contentResolver.openInputStream(uri) ?: throw FileNotFoundException("Cannot read $uri")
+        }
     }
 
     private fun importFile(uri: Uri) = import(uri) { release ->

@@ -4,9 +4,11 @@ import dev.paperouette.wallpaper.data.ArtworkImporter
 import dev.paperouette.wallpaper.data.BundledCatalogRepository
 import dev.paperouette.wallpaper.data.CatalogRepository
 import dev.paperouette.wallpaper.data.CentrepieceRepository
+import dev.paperouette.wallpaper.data.CentrepieceStore
 import dev.paperouette.wallpaper.data.DataStoreSettingsRepository
 import dev.paperouette.wallpaper.data.PaperouetteCatalogRepository
 import dev.paperouette.wallpaper.data.ImportStore
+import dev.paperouette.wallpaper.data.OWN_CENTREPIECE_ID
 import dev.paperouette.wallpaper.data.SettingsRepository
 import android.app.Application
 import kotlinx.coroutines.CoroutineScope
@@ -37,7 +39,21 @@ class PaperouetteApplication : Application() {
         DataStoreSettingsRepository(this, catalogue, applicationScope)
     }
 
-    val centrepieces: CentrepieceRepository by lazy { CentrepieceRepository(this) }
+    val centrepieceStore: CentrepieceStore by lazy {
+        CentrepieceStore(
+            root = filesDir,
+            scope = applicationScope,
+            onStored = {
+                settings.update {
+                    it.copy(centrepieceEnabled = true, centrepieceId = OWN_CENTREPIECE_ID)
+                }
+            },
+        )
+    }
+
+    val centrepieces: CentrepieceRepository by lazy {
+        CentrepieceRepository(this, centrepieceStore.own)
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -46,6 +62,7 @@ class PaperouetteApplication : Application() {
         applicationScope.launch {
             settings
             centrepieces.bundled
+            centrepieceStore
         }
     }
 }

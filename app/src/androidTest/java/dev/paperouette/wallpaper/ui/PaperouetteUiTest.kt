@@ -399,6 +399,17 @@ class PaperouetteUiTest {
         compose.onNodeWithTag("centrepiece_pearl").performScrollTo().assertIsSelected()
     }
 
+    @Test
+    fun theOwnPictureChooserIsAFullSizeButton() {
+        compose.onNodeWithTag("open_look").performClick()
+        compose.onNodeWithTag("look_tab_centrepiece").performClick()
+
+        compose.onNodeWithTag("centrepiece_choose").performScrollTo()
+            .assertHasClickAction()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+    }
+
     private fun centrepieceToggleIsOn(): Boolean =
         compose.onAllNodes(hasTestTag("centrepiece_toggle") and isOn())
             .fetchSemanticsNodes().isNotEmpty()

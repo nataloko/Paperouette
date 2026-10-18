@@ -35,6 +35,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.FilterBAndW
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
@@ -72,6 +73,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.paperouette.wallpaper.data.Centrepiece
+import dev.paperouette.wallpaper.data.CentrepieceStatus
 import dev.paperouette.wallpaper.data.MAX_CENTREPIECE_SIZE
 import dev.paperouette.wallpaper.data.MIN_CENTREPIECE_SIZE
 import dev.paperouette.wallpaper.data.PaperouetteSettings
@@ -115,6 +117,9 @@ fun LookPanel(
     settings: PaperouetteSettings,
     centrepieces: List<Centrepiece>,
     ownCentrepiece: Centrepiece?,
+    centrepieceStatus: CentrepieceStatus,
+    onChooseCentrepiece: () -> Unit,
+    onAcknowledgeCentrepiece: () -> Unit,
     onUpdate: ((PaperouetteSettings) -> PaperouetteSettings) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
@@ -207,8 +212,15 @@ fun LookPanel(
             when (tab) {
                 LookTab.FILTERS -> FilterControls(settings, onUpdate)
                 LookTab.CENTRE -> CentreControls(artwork, centre, stageAspect, onUpdate)
-                LookTab.CENTREPIECE ->
-                    CentrepieceControls(settings, centrepieces, ownCentrepiece, onUpdate)
+                LookTab.CENTREPIECE -> CentrepieceControls(
+                    settings,
+                    centrepieces,
+                    ownCentrepiece,
+                    centrepieceStatus,
+                    onChooseCentrepiece,
+                    onAcknowledgeCentrepiece,
+                    onUpdate,
+                )
             }
         }
 
@@ -311,6 +323,9 @@ private fun CentrepieceControls(
     settings: PaperouetteSettings,
     centrepieces: List<Centrepiece>,
     ownCentrepiece: Centrepiece?,
+    status: CentrepieceStatus,
+    onChoose: () -> Unit,
+    onAcknowledge: () -> Unit,
     onUpdate: ((PaperouetteSettings) -> PaperouetteSettings) -> Unit,
 ) {
     val selectedId = resolveCentrepiece(
@@ -337,8 +352,42 @@ private fun CentrepieceControls(
                 piece = piece,
                 selected = piece.id == selectedId,
                 modifier = Modifier.testTag("centrepiece_${piece.id}"),
-            ) { onUpdate { it.copy(centrepieceId = piece.id, centrepieceEnabled = true) } }
+            ) {
+                onAcknowledge()
+                onUpdate { it.copy(centrepieceId = piece.id, centrepieceEnabled = true) }
+            }
         }
+        ownCentrepiece?.let { piece ->
+            CentrepieceTile(
+                piece = piece,
+                selected = piece.id == selectedId,
+                modifier = Modifier.testTag("centrepiece_own"),
+            ) {
+                onAcknowledge()
+                onUpdate { it.copy(centrepieceId = piece.id, centrepieceEnabled = true) }
+            }
+        }
+        Box(
+            Modifier
+                .testTag("centrepiece_choose")
+                .size(56.dp)
+                .clip(CircleShape)
+                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                .clickable(role = Role.Button, onClick = onChoose)
+                .semantics { contentDescription = "Choose your own picture" },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Outlined.AddPhotoAlternate,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+    when (status) {
+        CentrepieceStatus.Idle -> Unit
+        CentrepieceStatus.Working -> PaperouetteBodyText("Preparing your picture…")
+        is CentrepieceStatus.Failed -> PaperouetteBodyText(status.reason)
     }
     PaperouetteFader(
         title = "Size",

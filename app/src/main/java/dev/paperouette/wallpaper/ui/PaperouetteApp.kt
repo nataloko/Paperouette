@@ -70,6 +70,7 @@ import dev.paperouette.wallpaper.data.ArtworkPaths
 import dev.paperouette.wallpaper.data.ArtworkImporter
 import dev.paperouette.wallpaper.data.CatalogRepository
 import dev.paperouette.wallpaper.data.CentrepieceRepository
+import dev.paperouette.wallpaper.data.CentrepieceStore
 import dev.paperouette.wallpaper.data.centrepieceFrame
 import dev.paperouette.wallpaper.data.ImportProgress
 import dev.paperouette.wallpaper.data.SettingsRepository
@@ -115,15 +116,18 @@ fun PaperouetteApp(
     repository: SettingsRepository,
     importer: ArtworkImporter,
     centrepieces: CentrepieceRepository,
+    centrepieceStore: CentrepieceStore,
     onApplyWallpaper: () -> Boolean,
     onChooseFile: () -> Unit,
     onChooseFolder: () -> Unit,
+    onChooseCentrepiece: () -> Unit,
 ) {
     val settings by repository.settings.collectAsStateWithLifecycle()
     val selection by repository.selection.collectAsStateWithLifecycle()
     val importProgress by importer.progress.collectAsStateWithLifecycle()
     val imports by importer.imported.collectAsStateWithLifecycle()
     val ownCentrepiece by centrepieces.own.collectAsStateWithLifecycle()
+    val centrepieceStatus by centrepieceStore.status.collectAsStateWithLifecycle()
     val bundledCentrepieces = remember(centrepieces) { centrepieces.bundled }
     val centrepiece = remember(settings, bundledCentrepieces, ownCentrepiece) {
         centrepieceFrame(settings, bundledCentrepieces, ownCentrepiece)
@@ -225,6 +229,9 @@ fun PaperouetteApp(
                     settings = settings,
                     centrepieces = bundledCentrepieces,
                     ownCentrepiece = ownCentrepiece,
+                    centrepieceStatus = centrepieceStatus,
+                    onChooseCentrepiece = onChooseCentrepiece,
+                    onAcknowledgeCentrepiece = centrepieceStore::acknowledge,
                     onUpdate = { transform -> scope.launch { repository.update(transform) } },
                     onClose = { overlayName = Overlay.NONE.name },
                 )

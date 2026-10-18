@@ -3,6 +3,7 @@ package dev.paperouette.wallpaper.data
 import android.content.ContentResolver
 import android.net.Uri
 import android.provider.DocumentsContract
+import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.FilterInputStream
 import java.io.InputStream
@@ -185,3 +186,31 @@ class DocumentTreeImportSource(
         const val MAX_FILES = 2_000
     }
 }
+
+/**
+ * Reads at most [limit] bytes, failing with [tooLarge] rather than buffering past it.
+ *
+ * [beforeRead] runs ahead of every chunk, which is where a caller that can be cancelled mid-copy
+ * checks that it still should be.
+ */
+internal fun InputStream.readBoundedBytes(
+    limit: Int,
+    tooLarge: String,
+    beforeRead: () -> Unit = {},
+): ByteArray {
+    val initial = runCatching { available().coerceIn(32, COPY_BUFFER_BYTES) }.getOrDefault(32)
+    val output = ByteArrayOutputStream(minOf(limit, initial))
+    val buffer = ByteArray(COPY_BUFFER_BYTES)
+    var total = 0
+    while (true) {
+        beforeRead()
+        val read = read(buffer)
+        if (read <= 0) break
+        if (read > limit - total) throw ImportException(tooLarge)
+        output.write(buffer, 0, read)
+        total += read
+    }
+    return output.toByteArray()
+}
+
+private const val COPY_BUFFER_BYTES = 64 * 1024
