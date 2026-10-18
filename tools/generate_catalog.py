@@ -46,6 +46,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).parent))
 import paperouette_palette as palette  # noqa: E402
 from artwork.catalog import load_catalog  # noqa: E402
+from artwork.centrepieces import render_centrepiece  # noqa: E402
 from artwork.core import rng_for  # noqa: E402
 from artwork.spirals import (  # noqa: E402
     AFTERGLOW,
@@ -473,6 +474,42 @@ def store(artwork: Path, data: bytes) -> tuple[str, str]:
     return f"assets/artwork/{digest}.webp", digest
 
 
+def store_centrepiece(directory: Path, data: bytes) -> tuple[str, str]:
+    """Write [data] content-addressed, flat, under [directory]; returns (asset path, digest)."""
+    digest = sha256_bytes(data)
+    (directory / f"{digest}.webp").write_bytes(data)
+    return f"assets/centrepieces/{digest}.webp", digest
+
+
+def write_centrepieces(out: Path, definitions: dict[str, Any]) -> None:
+    """Render the bundled centrepieces and their manifest.
+
+    They live apart from `artwork/` and the catalogue: they are not layers, no remix
+    refers to them, and the counts and checksums the catalogue checks stay what they were.
+    """
+    directory = out / "centrepieces"
+    if directory.exists():
+        shutil.rmtree(directory)
+    directory.mkdir(parents=True)
+    entries = []
+    for declared in definitions["centrepiece"]:
+        data = encode_layer(render_centrepiece(declared["recipe"], declared["colors"]))
+        image_url, digest = store_centrepiece(directory, data)
+        entries.append(
+            {
+                "bytes": len(data),
+                "id": declared["id"],
+                "imageUrl": image_url,
+                "label": declared["label"],
+                "sha256": digest,
+            }
+        )
+    (out / "catalog").mkdir(parents=True, exist_ok=True)
+    _atomic_json(out / "catalog" / "centrepieces.json", {"centrepieces": entries})
+    total = sum(entry["bytes"] for entry in entries)
+    print(f"Wrote {len(entries)} centrepieces, {total / 1024:.0f} KiB")
+
+
 def runtime_remix(remix: dict[str, Any]) -> dict[str, Any]:
     """A remix in the shape `model/Catalog.kt` reads.
 
@@ -803,6 +840,7 @@ def main(argv: list[str] | None = None) -> int:
     write_catalog(args.out, designs, remixes, records)
     total = sum(record["bytes"] for record in records.values())
     print(f"Wrote {len(records)} files, {total / 1_048_576:.1f} MiB")
+    write_centrepieces(args.out, definitions)
     return 0
 
 
@@ -818,12 +856,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--out",
         type=Path,
         default=Path(__file__).parent.parent / "app/src/main/assets",
-        help="Asset root to write artwork/ and catalog/ into",
+        help="Asset root to write artwork/, centrepieces/ and catalog/ into",
     )
     parser.add_argument(
         "--metadata-only",
         action="store_true",
-        help="Emit catalog.json without rendering, so the palette tests can run first",
+        help="Emit catalog.json without rendering (no artwork, no centrepieces), so the palette tests can run first",
     )
     parser.add_argument("--size", type=int, help="Override the master edge, for quick previews")
     parser.add_argument(
@@ -842,10 +880,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def load_definitions(directory: Path) -> dict[str, Any]:
     path = directory / "designs.toml"
     spinner_designs = directory / "spinner_designs.json"
-    for required in (path, spinner_designs):
+    centrepieces = directory / "centrepieces.toml"
+    for required in (path, spinner_designs, centrepieces):
         if not required.is_file():
             raise SystemExit(f"Missing {required}")
     definitions = tomllib.loads(path.read_text())
+    definitions["centrepiece"] = tomllib.loads(centrepieces.read_text())["centrepiece"]
     definitions["spinnerDesigns"] = json.loads(spinner_designs.read_text())
     definitions["spinnerDesignsPath"] = spinner_designs
     return definitions

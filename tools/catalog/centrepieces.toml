@@ -1,0 +1,38 @@
+# The bundled centrepieces, in the order the picker shows them.
+# `recipe` names a renderer in tools/artwork/centrepieces.py; `colors` are what it paints with.
+
+[[centrepiece]]
+id = "brass_hub"
+label = "Brass hub"
+recipe = "brass_hub"
+colors = ["#c9953f", "#4a3010", "#fff0c4"]
+
+[[centrepiece]]
+id = "pearl"
+label = "Pearl"
+recipe = "pearl"
+colors = ["#f3eee6", "#a9d8ff", "#ffb4dc"]
+
+[[centrepiece]]
+id = "moon"
+label = "Moon"
+recipe = "moon"
+colors = ["#b4b8c0", "#656a74"]
+
+[[centrepiece]]
+id = "gas_giant"
+label = "Gas giant"
+recipe = "gas_giant"
+colors = ["#f1dfb8", "#d9a566", "#b9703d", "#7a4a31", "#e8c88e", "#c4442a"]
+
+[[centrepiece]]
+id = "sun"
+label = "Sun"
+recipe = "sun"
+colors = ["#ffeaa6", "#f0540a", "#ff8a2a"]
+
+[[centrepiece]]
+id = "glass_marble"
+label = "Marble"
+recipe = "glass_marble"
+colors = ["#1f5bff", "#ff8a1c", "#f5f0e6"]

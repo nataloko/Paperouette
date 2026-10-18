@@ -26,6 +26,7 @@ design/
 # for byte by tools/generate_catalog.py. Only the manifests it writes alongside the
 # images are tracked, which is enough to check a rebuild reproduced them exactly.
 app/src/main/assets/artwork/
+app/src/main/assets/centrepieces/
 app/src/androidTest/assets/previews/
 
 # Artwork this repository does not license. Keep it outside the working tree.

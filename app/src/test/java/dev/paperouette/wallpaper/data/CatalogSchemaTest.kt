@@ -3,6 +3,7 @@ package dev.paperouette.wallpaper.data
 import dev.paperouette.wallpaper.model.Catalog
 import java.io.File
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
@@ -108,6 +109,27 @@ class CatalogSchemaTest {
         // One image per layer reference plus one thumb per variant, less the sharing among
         // effect variants, whose layers deduplicate by content address.
         assertEquals(948, counts.int("uniqueAssetFiles"))
+    }
+
+    @Test
+    fun everyCentrepieceIsBundledUnderItsOwnDigest() {
+        val entries = Json.parseToJsonElement(
+            assetFile("catalog/centrepieces.json").readText(),
+        ).jsonObject.getValue("centrepieces").jsonArray.map { it.jsonObject }
+
+        assertEquals(6, entries.size)
+        val ids = entries.map { it.getValue("id").jsonPrimitive.content }
+        assertEquals(ids.size, ids.toSet().size)
+        entries.forEach { entry ->
+            val id = entry.getValue("id").jsonPrimitive.content
+            assertTrue(id, Regex("^[a-z0-9_]+$").matches(id))
+            assertFalse(id, id == "own" || ':' in id)
+            assertTrue(id, entry.getValue("label").jsonPrimitive.content.isNotBlank())
+            val digest = entry.getValue("sha256").jsonPrimitive.content
+            assertTrue(id, Regex("^[0-9a-f]{64}$").matches(digest))
+            assertEquals(id, "assets/centrepieces/$digest.webp", entry.getValue("imageUrl").jsonPrimitive.content)
+            assertTrue(id, entry.getValue("bytes").jsonPrimitive.content.toLong() > 0)
+        }
     }
 
     private fun Map<String, kotlinx.serialization.json.JsonElement>.int(key: String): Int =

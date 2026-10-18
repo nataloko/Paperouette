@@ -24,9 +24,12 @@ EXPECTED_API = "37"
 # One image per layer reference plus one thumb per remix, less the sharing among effect
 # variants, whose layers deduplicate by content address.
 EXPECTED_ARTWORK_FILES = 948
+# The bundled centrepieces ship beside the artwork, outside the catalogue and its counts.
+EXPECTED_CENTREPIECES = 6
 EXPECTED_CATALOG_FILES = {
     "assets/catalog/catalog.json",
     "assets/catalog/checksums.json",
+    "assets/catalog/centrepieces.json",
 }
 EXPECTED_COMPONENTS = {
     "activity": {"dev.paperouette.wallpaper.MainActivity"},
@@ -179,6 +182,22 @@ def verify_bundled_assets(apk: Path) -> None:
         covered_artwork = {entry.get("assetPath") for entry in manifest_assets}
         if covered_artwork != artwork:
             raise ValueError("checksum manifest does not cover every artwork file")
+        centrepieces = json.loads(archive.read("assets/catalog/centrepieces.json"))["centrepieces"]
+        shipped = {
+            name
+            for name in names
+            if name.startswith("assets/centrepieces/") and not name.endswith("/")
+        }
+        if len(centrepieces) != EXPECTED_CENTREPIECES or len(shipped) != EXPECTED_CENTREPIECES:
+            raise ValueError(
+                f"release APK has {len(shipped)} centrepiece files and "
+                f"{len(centrepieces)} manifest entries; expected {EXPECTED_CENTREPIECES}",
+            )
+        if shipped != {entry["imageUrl"] for entry in centrepieces}:
+            raise ValueError("APK centrepiece files do not match the centrepiece manifest")
+        for entry in centrepieces:
+            if archive.getinfo(entry["imageUrl"]).file_size != entry["bytes"]:
+                raise ValueError(f"centrepiece {entry['id']} is not the size its manifest says")
 
 
 def parse_args() -> argparse.Namespace:

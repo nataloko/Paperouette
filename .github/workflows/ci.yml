@@ -91,7 +91,9 @@ jobs:
         id: artwork
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: app/src/main/assets/artwork
+          path: |
+            app/src/main/assets/artwork
+            app/src/main/assets/centrepieces
           key: ${{ steps.key.outputs.value }}
 
       - name: Generate the catalogue
@@ -105,7 +107,9 @@ jobs:
         if: steps.artwork.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: app/src/main/assets/artwork
+          path: |
+            app/src/main/assets/artwork
+            app/src/main/assets/centrepieces
           key: ${{ steps.key.outputs.value }}
 
       - name: Install the Android SDK packages

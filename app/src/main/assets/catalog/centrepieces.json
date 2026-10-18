@@ -1,0 +1,46 @@
+{
+ "centrepieces": [
+  {
+   "bytes": 217924,
+   "id": "brass_hub",
+   "imageUrl": "assets/centrepieces/1c6c3839b056bf5ae74fd69ea0a5a3c3040140faed5567d99ddd7ef17086d7df.webp",
+   "label": "Brass hub",
+   "sha256": "1c6c3839b056bf5ae74fd69ea0a5a3c3040140faed5567d99ddd7ef17086d7df"
+  },
+  {
+   "bytes": 44372,
+   "id": "pearl",
+   "imageUrl": "assets/centrepieces/860dc905da8632db91b8727821fd31d8c7f8ca73079f21b7bc84d937b6ea3ec7.webp",
+   "label": "Pearl",
+   "sha256": "860dc905da8632db91b8727821fd31d8c7f8ca73079f21b7bc84d937b6ea3ec7"
+  },
+  {
+   "bytes": 96414,
+   "id": "moon",
+   "imageUrl": "assets/centrepieces/034a43a31028457182c1a4b2a166da48902ef1b0483b4c622977157b51879911.webp",
+   "label": "Moon",
+   "sha256": "034a43a31028457182c1a4b2a166da48902ef1b0483b4c622977157b51879911"
+  },
+  {
+   "bytes": 72580,
+   "id": "gas_giant",
+   "imageUrl": "assets/centrepieces/f9e862668f5e718ec3f89f925a38f86c1d190d49264945d319643c55e7be213a.webp",
+   "label": "Gas giant",
+   "sha256": "f9e862668f5e718ec3f89f925a38f86c1d190d49264945d319643c55e7be213a"
+  },
+  {
+   "bytes": 147114,
+   "id": "sun",
+   "imageUrl": "assets/centrepieces/f05c69eef347431598f3e72b8fea4dcf6cda942a17c7d70b354ed76a5ff2ab00.webp",
+   "label": "Sun",
+   "sha256": "f05c69eef347431598f3e72b8fea4dcf6cda942a17c7d70b354ed76a5ff2ab00"
+  },
+  {
+   "bytes": 162074,
+   "id": "glass_marble",
+   "imageUrl": "assets/centrepieces/4c37a5171c9dea6cf5eca2621a0f670b308331f436c430583ddf74381f258934.webp",
+   "label": "Marble",
+   "sha256": "4c37a5171c9dea6cf5eca2621a0f670b308331f436c430583ddf74381f258934"
+  }
+ ]
+}
