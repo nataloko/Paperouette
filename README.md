@@ -64,17 +64,20 @@ asks for anything outside itself.
 
 ## A centrepiece
 
-The **Centrepiece** tab in the Look panel holds a picture still at the centre of
-rotation while the artwork turns around it. Six are bundled, generated alongside
-the rest of the collection: a brass hub, a pearl, a moon, a gas giant, a sun and
-a glass marble. You can also choose one of your own photos. A picture with a
-transparent background, such as a logo, keeps its own outline; an opaque photo
-is cut to a circle.
+The **Centrepiece** tab in the Look panel holds a picture at the centre of
+rotation while the artwork turns around it. Fourteen are bundled, generated
+alongside the rest of the collection: six lit objects (a brass hub, a pearl, a
+moon, a gas giant, a sun and a glass marble) and eight mascots (a rainbow
+unicorn, a fox, an owl, a robot, a cat, a panda, a penguin and a baby dragon).
+You can also choose one of your own photos. A picture with a transparent
+background, such as a logo, keeps its own outline; an opaque photo is cut to a
+circle.
 
-The centrepiece moves with the artwork in every way but turning. It follows
-your hand, the phone's tilt and the launcher, and takes the same dim, greyscale
-and blur. Mirror never flips it, so a logo still reads the right way round. Your
-own picture is copied into the app's storage, like imported artwork.
+The centrepiece follows your hand, the phone's tilt and the launcher, and takes
+the same dim, greyscale and blur as the artwork. It holds still by default, and
+can instead turn with the artwork or against it, at the artwork's own pace.
+Mirror never flips it, so a logo still reads the right way round. Your own
+picture is copied into the app's storage, like imported artwork.
 
 ## License
 
@@ -147,7 +150,7 @@ git diff --exit-code -- app/src/main/assets/catalog
 
 Only the manifests are tracked. Because `checksums.json` contains the
 SHA-256 of every generated image, and `centrepieces.json` that of each of the
-six centrepieces, a clean diff confirms that all 954 images were reproduced
+fourteen centrepieces, a clean diff confirms that all 962 images were reproduced
 byte for byte.
 
 That byte-for-byte promise applies on the same machine, not between different
