@@ -347,7 +347,9 @@ private fun CentrepieceControls(
             .padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        centrepieces.forEach { piece ->
+        // The user's own picture leads, because the row is wider than a phone and the one they
+        // just chose is the one they want to see selected.
+        (listOfNotNull(ownCentrepiece) + centrepieces).forEach { piece ->
             CentrepieceTile(
                 piece = piece,
                 selected = piece.id == selectedId,
@@ -357,33 +359,15 @@ private fun CentrepieceControls(
                 onUpdate { it.copy(centrepieceId = piece.id, centrepieceEnabled = true) }
             }
         }
-        ownCentrepiece?.let { piece ->
-            CentrepieceTile(
-                piece = piece,
-                selected = piece.id == selectedId,
-                modifier = Modifier.testTag("centrepiece_own"),
-            ) {
-                onAcknowledge()
-                onUpdate { it.copy(centrepieceId = piece.id, centrepieceEnabled = true) }
-            }
-        }
-        Box(
-            Modifier
-                .testTag("centrepiece_choose")
-                .size(56.dp)
-                .clip(CircleShape)
-                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-                .clickable(role = Role.Button, onClick = onChoose)
-                .semantics { contentDescription = "Choose your own picture" },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                Icons.Outlined.AddPhotoAlternate,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurface,
-            )
-        }
     }
+    // A labelled button under the row rather than one more tile at its end, where it sat past the
+    // edge of the screen and had to be scrolled to before anyone knew it was there.
+    PaperouetteGhostAction(
+        label = "Choose your own picture",
+        icon = Icons.Outlined.AddPhotoAlternate,
+        modifier = Modifier.testTag("centrepiece_choose"),
+        onClick = onChoose,
+    )
     when (status) {
         CentrepieceStatus.Idle -> Unit
         CentrepieceStatus.Working -> PaperouetteBodyText("Preparing your picture…")
