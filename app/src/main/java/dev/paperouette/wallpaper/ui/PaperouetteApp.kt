@@ -69,6 +69,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.paperouette.wallpaper.data.ArtworkPaths
 import dev.paperouette.wallpaper.data.ArtworkImporter
 import dev.paperouette.wallpaper.data.CatalogRepository
+import dev.paperouette.wallpaper.data.CentrepieceRepository
+import dev.paperouette.wallpaper.data.centrepieceFrame
 import dev.paperouette.wallpaper.data.ImportProgress
 import dev.paperouette.wallpaper.data.SettingsRepository
 import dev.paperouette.wallpaper.data.ShuffleResult
@@ -112,6 +114,7 @@ fun PaperouetteApp(
     catalogueRepository: CatalogRepository,
     repository: SettingsRepository,
     importer: ArtworkImporter,
+    centrepieces: CentrepieceRepository,
     onApplyWallpaper: () -> Boolean,
     onChooseFile: () -> Unit,
     onChooseFolder: () -> Unit,
@@ -120,6 +123,11 @@ fun PaperouetteApp(
     val selection by repository.selection.collectAsStateWithLifecycle()
     val importProgress by importer.progress.collectAsStateWithLifecycle()
     val imports by importer.imported.collectAsStateWithLifecycle()
+    val ownCentrepiece by centrepieces.own.collectAsStateWithLifecycle()
+    val bundledCentrepieces = remember(centrepieces) { centrepieces.bundled }
+    val centrepiece = remember(settings, bundledCentrepieces, ownCentrepiece) {
+        centrepieceFrame(settings, bundledCentrepieces, ownCentrepiece)
+    }
     val darkMode = isSystemInDarkTheme()
     val scope = rememberCoroutineScope()
     val batterySaver by rememberBatterySaver()
@@ -201,6 +209,7 @@ fun PaperouetteApp(
                 batteryPaused = batteryPaused,
                 onNextRemix = { isDark -> scope.launch { repository.nextRemix(isDark) } },
                 onNextDesign = { isDark -> scope.launch { repository.nextDesign(isDark) } },
+                centrepiece = centrepiece,
                 modifier = modifier,
                 // Hidden under an open panel as well as in play: the panels leave the top of the
                 // stage showing, and it would sit on top of their own close button.
@@ -214,6 +223,8 @@ fun PaperouetteApp(
                 LookPanel(
                     artwork = activeRemix,
                     settings = settings,
+                    centrepieces = bundledCentrepieces,
+                    ownCentrepiece = ownCentrepiece,
                     onUpdate = { transform -> scope.launch { repository.update(transform) } },
                     onClose = { overlayName = Overlay.NONE.name },
                 )

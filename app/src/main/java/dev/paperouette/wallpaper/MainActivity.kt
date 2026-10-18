@@ -41,6 +41,7 @@ class MainActivity : ComponentActivity() {
                 catalogueRepository = application.catalogue,
                 repository = application.settings,
                 importer = application.importer,
+                centrepieces = application.centrepieces,
                 onApplyWallpaper = ::openWallpaperPreview,
                 onChooseFile = ::chooseFile,
                 onChooseFolder = ::chooseFolder,

@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import dev.paperouette.wallpaper.data.PaperouetteSettings
 import dev.paperouette.wallpaper.model.Remix
+import dev.paperouette.wallpaper.render.CentrepieceFrame
 
 /** How far down the artwork the top scrim reaches, keeping the status bar icons legible. */
 private val TOP_SCRIM_HEIGHT = 132.dp
@@ -50,6 +51,7 @@ fun LiveStage(
     batteryPaused: Boolean,
     onNextRemix: (Boolean) -> Unit,
     onNextDesign: (Boolean) -> Unit,
+    centrepiece: CentrepieceFrame?,
     modifier: Modifier = Modifier,
     onPlay: (() -> Unit)? = null,
     playEndInset: Dp = 0.dp,
@@ -83,6 +85,7 @@ fun LiveStage(
                     isDarkMode = darkMode,
                     onNextRemix = onNextRemix,
                     onNextDesign = onNextDesign,
+                    centrepiece = centrepiece,
                 )
             },
         )

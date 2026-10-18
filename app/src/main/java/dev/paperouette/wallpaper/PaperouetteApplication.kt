@@ -3,6 +3,7 @@ package dev.paperouette.wallpaper
 import dev.paperouette.wallpaper.data.ArtworkImporter
 import dev.paperouette.wallpaper.data.BundledCatalogRepository
 import dev.paperouette.wallpaper.data.CatalogRepository
+import dev.paperouette.wallpaper.data.CentrepieceRepository
 import dev.paperouette.wallpaper.data.DataStoreSettingsRepository
 import dev.paperouette.wallpaper.data.PaperouetteCatalogRepository
 import dev.paperouette.wallpaper.data.ImportStore
@@ -36,12 +37,15 @@ class PaperouetteApplication : Application() {
         DataStoreSettingsRepository(this, catalogue, applicationScope)
     }
 
+    val centrepieces: CentrepieceRepository by lazy { CentrepieceRepository(this) }
+
     override fun onCreate() {
         super.onCreate()
         // Parses the bundled catalogue and reads the import store off the main thread, before the
         // UI or the engine first needs either.
         applicationScope.launch {
             settings
+            centrepieces.bundled
         }
     }
 }

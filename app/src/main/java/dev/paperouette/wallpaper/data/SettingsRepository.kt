@@ -65,6 +65,12 @@ data class PaperouetteSettings(
     val mirrored: Boolean = false,
     /** Runs the scene's own animation backwards, leaving the artwork and your own spin alone. */
     val rotationReversed: Boolean = false,
+    /** Whether a round picture is held at the centre of rotation, on top of the artwork. */
+    val centrepieceEnabled: Boolean = false,
+    /** Which picture: a bundled id, or [OWN_CENTREPIECE_ID]; anything unknown resolves to the first. */
+    val centrepieceId: String = "",
+    /** The picture's diameter as a fraction of the screen's shorter side. */
+    val centrepieceSize: Float = DEFAULT_CENTREPIECE_SIZE,
     /** How fast the scene runs its own animation; 0 holds it still but still answers the hand. */
     val animationSpeed: Float = DEFAULT_ANIMATION_SPEED,
     /**
@@ -80,6 +86,10 @@ data class PaperouetteSettings(
     val shuffleScope: ShuffleScope = ShuffleScope.EVERYTHING,
     val favorites: Set<String> = emptySet(),
 )
+
+const val MIN_CENTREPIECE_SIZE = 0.08f
+const val MAX_CENTREPIECE_SIZE = 0.5f
+const val DEFAULT_CENTREPIECE_SIZE = 0.24f
 
 enum class ShuffleScope { EVERYTHING, FAVORITES, CURRENT_PIECE }
 
@@ -433,6 +443,10 @@ class DataStoreSettingsRepository(
             preferences[Keys.ROTATION_CENTER_Y] = updated.rotationCenterY.coerceIn(0f, 1f)
             preferences[Keys.MIRRORED] = updated.mirrored
             preferences[Keys.ROTATION_REVERSED] = updated.rotationReversed
+            preferences[Keys.CENTREPIECE_ENABLED] = updated.centrepieceEnabled
+            preferences[Keys.CENTREPIECE_ID] = updated.centrepieceId
+            preferences[Keys.CENTREPIECE_SIZE] =
+                updated.centrepieceSize.coerceIn(MIN_CENTREPIECE_SIZE, MAX_CENTREPIECE_SIZE)
             preferences[Keys.ANIMATION_SPEED] =
                 updated.animationSpeed.coerceIn(0f, MAX_ANIMATION_SPEED)
             val hours = updated.randomChangeHours.coerceIn(0, MAX_RANDOM_CHANGE_HOURS)
@@ -536,6 +550,13 @@ class DataStoreSettingsRepository(
         ),
         mirrored = preferences[Keys.MIRRORED] ?: false,
         rotationReversed = preferences[Keys.ROTATION_REVERSED] ?: false,
+        centrepieceEnabled = preferences[Keys.CENTREPIECE_ENABLED] ?: false,
+        centrepieceId = preferences[Keys.CENTREPIECE_ID] ?: "",
+        centrepieceSize = SettingsValidation.bounded(
+            preferences[Keys.CENTREPIECE_SIZE],
+            DEFAULT_CENTREPIECE_SIZE,
+            MIN_CENTREPIECE_SIZE..MAX_CENTREPIECE_SIZE,
+        ),
         animationSpeed = SettingsValidation.bounded(
             preferences[Keys.ANIMATION_SPEED],
             DEFAULT_ANIMATION_SPEED,
@@ -604,6 +625,9 @@ class DataStoreSettingsRepository(
         val ROTATION_CENTER_Y = floatPreferencesKey("rotation_center_y")
         val MIRRORED = booleanPreferencesKey("mirrored")
         val ROTATION_REVERSED = booleanPreferencesKey("rotation_reversed")
+        val CENTREPIECE_ENABLED = booleanPreferencesKey("centrepiece_enabled")
+        val CENTREPIECE_ID = stringPreferencesKey("centrepiece_id")
+        val CENTREPIECE_SIZE = floatPreferencesKey("centrepiece_size")
         val ANIMATION_SPEED = floatPreferencesKey("animation_speed")
         val RANDOM_CHANGE_HOURS = intPreferencesKey("random_change_hours")
         val SHUFFLE_SCOPE = stringPreferencesKey("shuffle_scope")

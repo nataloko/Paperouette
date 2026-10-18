@@ -120,3 +120,16 @@ data class PaletteColors(
     val lightMutedColor: Int? = null,
 )
 
+
+/** The bundled centrepieces, in display order, as `catalog/centrepieces.json` lists them. */
+@Serializable
+data class CentrepieceManifest(val centrepieces: List<CentrepieceEntry>)
+
+@Serializable
+data class CentrepieceEntry(
+    val id: String,
+    val label: String,
+    val imageUrl: String,
+    val sha256: String,
+    val bytes: Long,
+)

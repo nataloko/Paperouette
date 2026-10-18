@@ -25,6 +25,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasNoClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isOn
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -370,6 +371,37 @@ class PaperouetteUiTest {
 
     private fun mirrorIsOn(): Boolean =
         compose.onAllNodes(hasTestTag("mirror_toggle") and isOn()).fetchSemanticsNodes().isNotEmpty()
+
+    @Test
+    fun theCentrepieceChoiceIsRememberedAcrossOpeningThePanelAgain() {
+        compose.onNodeWithTag("open_look").performClick()
+        compose.onNodeWithTag("look_tab_centrepiece").performClick()
+        // Off by default and the settings were reset, so this starts from a known state.
+        compose.onNodeWithTag("centrepiece_toggle").assertIsOff()
+
+        compose.onNodeWithTag("centrepiece_toggle").performScrollTo().performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { centrepieceToggleIsOn() }
+        compose.onNodeWithTag("centrepiece_pearl").performScrollTo().performClick()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodes(hasTestTag("centrepiece_pearl") and isSelected())
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+
+        compose.onNodeWithTag("close_look").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodes(hasTestTag("centrepiece_toggle")).fetchSemanticsNodes().isEmpty()
+        }
+        compose.onNodeWithTag("open_look").performClick()
+        compose.onNodeWithTag("look_tab_centrepiece").performClick()
+
+        compose.waitUntil(timeoutMillis = 5_000) { centrepieceToggleIsOn() }
+        compose.onNodeWithTag("centrepiece_toggle").assertIsOn()
+        compose.onNodeWithTag("centrepiece_pearl").performScrollTo().assertIsSelected()
+    }
+
+    private fun centrepieceToggleIsOn(): Boolean =
+        compose.onAllNodes(hasTestTag("centrepiece_toggle") and isOn())
+            .fetchSemanticsNodes().isNotEmpty()
 
     @Test
     fun theCentreArrowsMoveThePointOneStepEach() {

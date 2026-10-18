@@ -467,6 +467,51 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun theCentrepieceIsKeptAndBounded() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val file = context.newStoreFile("centrepiece")
+        val store = PreferenceDataStoreFactory.create(scope = backgroundScope) { file }
+        store.edit { preferences ->
+            preferences[floatPreferencesKey("centrepiece_size")] = 9f
+        }
+        val repository = DataStoreSettingsRepository(
+            context = context,
+            catalogues = FakeCatalogue,
+            scope = backgroundScope,
+            dataStoreOverride = store,
+        )
+        runCurrent()
+
+        // Out of range clamps; the feature is off and names nothing until it is asked for.
+        assertEquals(MAX_CENTREPIECE_SIZE, repository.settings.value.centrepieceSize)
+        assertEquals(false, repository.settings.value.centrepieceEnabled)
+        assertEquals("", repository.settings.value.centrepieceId)
+
+        store.edit { preferences ->
+            preferences[floatPreferencesKey("centrepiece_size")] = Float.NaN
+        }
+        assertEquals(
+            DEFAULT_CENTREPIECE_SIZE,
+            repository.settings.first { it.centrepieceSize == DEFAULT_CENTREPIECE_SIZE }
+                .centrepieceSize,
+        )
+
+        repository.update {
+            it.copy(centrepieceEnabled = true, centrepieceId = "pearl", centrepieceSize = 0.3f)
+        }
+        val kept = repository.settings.first { it.centrepieceSize == 0.3f }
+        assertEquals(true, kept.centrepieceEnabled)
+        assertEquals("pearl", kept.centrepieceId)
+
+        repository.update { it.copy(centrepieceSize = 0.01f) }
+        assertEquals(
+            MIN_CENTREPIECE_SIZE,
+            repository.settings.first { it.centrepieceSize == MIN_CENTREPIECE_SIZE }
+                .centrepieceSize,
+        )
+    }
+
+    @Test
     fun theSpeedIsKeptAndBounded() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val file = context.newStoreFile("speed")

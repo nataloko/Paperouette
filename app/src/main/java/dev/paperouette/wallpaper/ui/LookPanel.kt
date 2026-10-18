@@ -2,6 +2,7 @@ package dev.paperouette.wallpaper.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -27,7 +28,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -64,9 +67,15 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.paperouette.wallpaper.data.Centrepiece
+import dev.paperouette.wallpaper.data.MAX_CENTREPIECE_SIZE
+import dev.paperouette.wallpaper.data.MIN_CENTREPIECE_SIZE
 import dev.paperouette.wallpaper.data.PaperouetteSettings
+import dev.paperouette.wallpaper.data.resolveCentrepiece
 import dev.paperouette.wallpaper.model.Remix
 import dev.paperouette.wallpaper.render.MAX_ANIMATION_SPEED
 import dev.paperouette.wallpaper.render.RotationCenter
@@ -86,6 +95,7 @@ private val PANEL_HEADROOM = 96.dp
 private enum class LookTab(val label: String) {
     FILTERS("Filters"),
     CENTRE("Centre"),
+    CENTREPIECE("Centrepiece"),
 }
 
 /**
@@ -103,6 +113,8 @@ private enum class LookTab(val label: String) {
 fun LookPanel(
     artwork: Remix,
     settings: PaperouetteSettings,
+    centrepieces: List<Centrepiece>,
+    ownCentrepiece: Centrepiece?,
     onUpdate: ((PaperouetteSettings) -> PaperouetteSettings) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
@@ -195,6 +207,8 @@ fun LookPanel(
             when (tab) {
                 LookTab.FILTERS -> FilterControls(settings, onUpdate)
                 LookTab.CENTRE -> CentreControls(artwork, centre, stageAspect, onUpdate)
+                LookTab.CENTREPIECE ->
+                    CentrepieceControls(settings, centrepieces, ownCentrepiece, onUpdate)
             }
         }
 
@@ -283,6 +297,84 @@ private fun FilterControls(
             icon = Icons.Outlined.FilterBAndW,
             modifier = Modifier.testTag("clear_filters"),
         ) { onUpdate { it.copy(dim = 0f, grayscale = 0f, blur = 0f) } }
+    }
+}
+
+/**
+ * A picture held at the centre of rotation, which never turns.
+ *
+ * The thumbnails are what [resolveCentrepiece] resolves to, so a fresh install shows the first one
+ * selected even though nothing has been stored; tapping one stores it and turns the feature on.
+ */
+@Composable
+private fun CentrepieceControls(
+    settings: PaperouetteSettings,
+    centrepieces: List<Centrepiece>,
+    ownCentrepiece: Centrepiece?,
+    onUpdate: ((PaperouetteSettings) -> PaperouetteSettings) -> Unit,
+) {
+    val selectedId = resolveCentrepiece(
+        settings.copy(centrepieceEnabled = true),
+        centrepieces,
+        ownCentrepiece,
+    )?.id
+
+    PaperouetteToggleRow(
+        title = "Centrepiece",
+        summary = "A picture at the centre that never turns",
+        checked = settings.centrepieceEnabled,
+        modifier = Modifier.testTag("centrepiece_toggle"),
+    ) { value -> onUpdate { it.copy(centrepieceEnabled = value) } }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        centrepieces.forEach { piece ->
+            CentrepieceTile(
+                piece = piece,
+                selected = piece.id == selectedId,
+                modifier = Modifier.testTag("centrepiece_${piece.id}"),
+            ) { onUpdate { it.copy(centrepieceId = piece.id, centrepieceEnabled = true) } }
+        }
+    }
+    PaperouetteFader(
+        title = "Size",
+        value = settings.centrepieceSize,
+        range = MIN_CENTREPIECE_SIZE..MAX_CENTREPIECE_SIZE,
+        steps = 20,
+        valueLabel = { value -> "${(value * 100).roundToInt()}%" },
+        modifier = Modifier.testTag("fader_centrepiece_size"),
+    ) { value -> onUpdate { it.copy(centrepieceSize = value) } }
+}
+
+/** A round thumbnail in a 56 dp touch target, ringed in the accent while it is the chosen one. */
+@Composable
+private fun CentrepieceTile(
+    piece: Centrepiece,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onSelected: () -> Unit,
+) {
+    Box(
+        modifier
+            .size(56.dp)
+            .clip(CircleShape)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onSelected)
+            .semantics { contentDescription = piece.label }
+            .then(
+                if (selected) {
+                    Modifier.border(3.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                } else {
+                    Modifier
+                },
+            )
+            .padding(5.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        AssetImage(piece.source, Modifier.fillMaxSize().clip(CircleShape))
     }
 }
 

@@ -14,6 +14,7 @@ import dev.paperouette.wallpaper.motion.MotionController
 import dev.paperouette.wallpaper.render.EglRenderHost
 import dev.paperouette.wallpaper.render.FilterState
 import dev.paperouette.wallpaper.render.RotationCenter
+import dev.paperouette.wallpaper.render.CentrepieceFrame
 import dev.paperouette.wallpaper.render.RenderFrameState
 
 class PaperouettePreviewView(context: Context) : TextureView(context), TextureView.SurfaceTextureListener {
@@ -27,6 +28,7 @@ class PaperouettePreviewView(context: Context) : TextureView(context), TextureVi
     private var currentScene: Remix =
         application.catalogue.current.value.remix(ActiveSelection.DEFAULT_REMIX)
     private var currentSettings = PaperouetteSettings()
+    private var currentCentrepiece: CentrepieceFrame? = null
     private var batteryPaused = false
     private var darkMode = false
     private var nextRemix: (Boolean) -> Unit = {}
@@ -49,10 +51,12 @@ class PaperouettePreviewView(context: Context) : TextureView(context), TextureVi
         isDarkMode: Boolean,
         onNextRemix: (Boolean) -> Unit,
         onNextDesign: (Boolean) -> Unit,
+        centrepiece: CentrepieceFrame?,
     ) {
         if (released) return
         currentScene = scene
         currentSettings = settings
+        currentCentrepiece = centrepiece
         batteryPaused = pauseForBattery
         darkMode = isDarkMode
         nextRemix = onNextRemix
@@ -166,6 +170,7 @@ class PaperouettePreviewView(context: Context) : TextureView(context), TextureVi
                     currentSettings.rotationCenterX,
                     currentSettings.rotationCenterY,
                 ),
+                centrepiece = currentCentrepiece,
                 mirrored = currentSettings.mirrored,
                 rotationReversed = currentSettings.rotationReversed,
                 animationPaused = batteryPaused,

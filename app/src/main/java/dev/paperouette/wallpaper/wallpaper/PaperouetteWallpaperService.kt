@@ -13,8 +13,11 @@ import android.view.MotionEvent
 import android.view.SurfaceHolder
 import dev.paperouette.wallpaper.PaperouetteApplication
 import dev.paperouette.wallpaper.data.ActiveSelection
+import dev.paperouette.wallpaper.data.DEFAULT_CENTREPIECE_SIZE
 import dev.paperouette.wallpaper.data.PaperouetteSettings
+import dev.paperouette.wallpaper.data.centrepieceFrame
 import dev.paperouette.wallpaper.motion.MotionController
+import dev.paperouette.wallpaper.render.CentrepieceFrame
 import dev.paperouette.wallpaper.render.EglRenderHost
 import dev.paperouette.wallpaper.render.FilterState
 import dev.paperouette.wallpaper.render.RenderFrameState
@@ -28,6 +31,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
@@ -55,6 +59,7 @@ class PaperouetteWallpaperService : WallpaperService() {
         private val application = this@PaperouetteWallpaperService.application as PaperouetteApplication
         private val catalogue = application.catalogue
         private val repository = application.settings
+        private val centrepieces = application.centrepieces
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private val powerManager = getSystemService(PowerManager::class.java)
         private val motion = MotionController(this@PaperouetteWallpaperService)
@@ -65,6 +70,7 @@ class PaperouetteWallpaperService : WallpaperService() {
         private var currentSettings = PaperouetteSettings()
         private var currentSelection = ActiveSelection()
         private var currentFilters = FilterState()
+        private var currentCentrepiece: CentrepieceFrame? = null
         private var visible = false
         private var changeTicker: Job? = null
 
@@ -89,7 +95,15 @@ class PaperouetteWallpaperService : WallpaperService() {
             scope.launch {
                 repository.settings
                     .map { settings ->
-                        settings.copy(dim = 0f, grayscale = 0f, blur = 0f, favorites = emptySet())
+                        settings.copy(
+                            dim = 0f,
+                            grayscale = 0f,
+                            blur = 0f,
+                            centrepieceEnabled = false,
+                            centrepieceId = "",
+                            centrepieceSize = DEFAULT_CENTREPIECE_SIZE,
+                            favorites = emptySet(),
+                        )
                     }
                     .distinctUntilChanged()
                     .collect { settings ->
@@ -108,6 +122,18 @@ class PaperouetteWallpaperService : WallpaperService() {
                         currentFilters = filters
                         updateRenderState()
                         notifyColorsChanged()
+                    }
+            }
+            scope.launch {
+                // The bundled list is read here rather than at construction, so a malformed
+                // manifest fails in this coroutine and not in the engine's constructor.
+                combine(repository.settings, centrepieces.own) { settings, own ->
+                    centrepieceFrame(settings, centrepieces.bundled, own)
+                }
+                    .distinctUntilChanged()
+                    .collect { frame ->
+                        currentCentrepiece = frame
+                        updateRenderState()
                     }
             }
             scope.launch {
@@ -258,6 +284,7 @@ class PaperouetteWallpaperService : WallpaperService() {
                         currentSettings.rotationCenterX,
                         currentSettings.rotationCenterY,
                     ),
+                    centrepiece = currentCentrepiece,
                     mirrored = currentSettings.mirrored,
                     rotationReversed = currentSettings.rotationReversed,
                     animationPaused = isBatteryPaused(),
