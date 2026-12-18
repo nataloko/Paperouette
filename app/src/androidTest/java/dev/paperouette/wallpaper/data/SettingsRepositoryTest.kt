@@ -994,6 +994,39 @@ class SettingsRepositoryTest {
         assertFalse(repository.applyPreset(0, darkMode = false))
     }
 
+    /** The control for the test below: an import that comes back brings its favourites with it. */
+    @Test
+    fun favouritesSurviveAnImportLeavingAndComingBack() = runTest {
+        val catalogues = ChangingCatalogue()
+        val repository = presetRepository("favourites-import", catalogues)
+        repository.toggleFavorite("halo_fx_fade")
+        repository.toggleFavorite("maelstrom_hue_moss")
+
+        catalogues.remove("halo")
+        runCurrent()
+        assertEquals(setOf("maelstrom_hue_moss"), repository.settings.value.favorites)
+        catalogues.restore()
+        runCurrent()
+
+        assertEquals(setOf("halo_fx_fade", "maelstrom_hue_moss"), repository.settings.value.favorites)
+    }
+
+    @Test
+    fun changingASettingWhileAnImportIsAwayKeepsItsFavourites() = runTest {
+        val catalogues = ChangingCatalogue()
+        val repository = presetRepository("favourites-update", catalogues)
+        repository.toggleFavorite("halo_fx_fade")
+        repository.toggleFavorite("maelstrom_hue_moss")
+
+        catalogues.remove("halo")
+        repository.update { it.copy(dim = 0.5f) }
+        catalogues.restore()
+        runCurrent()
+
+        assertEquals(0.5f, repository.settings.value.dim)
+        assertEquals(setOf("halo_fx_fade", "maelstrom_hue_moss"), repository.settings.value.favorites)
+    }
+
     /** Loading a light variant on a dark phone is a pick like any other, and outranks the theme. */
     @Test
     fun aPresetIsNotSwappedForItsDarkTwinOnceLoaded() = runTest {
@@ -1058,6 +1091,7 @@ class SettingsRepositoryTest {
 
     private suspend fun TestScope.presetRepository(
         name: String,
+        catalogues: CatalogRepository = FakeCatalogue,
         seed: (MutablePreferences) -> Unit = {},
     ): DataStoreSettingsRepository {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -1066,7 +1100,7 @@ class SettingsRepositoryTest {
         store.edit { seed(it) }
         return DataStoreSettingsRepository(
             context = context,
-            catalogues = FakeCatalogue,
+            catalogues = catalogues,
             scope = backgroundScope,
             dataStoreOverride = store,
         )
@@ -1122,6 +1156,23 @@ class SettingsRepositoryTest {
             ActiveSelection(FakeCatalogue.first.designId, FakeCatalogue.first.id),
             repository.selection.value,
         )
+    }
+
+    /** A catalogue a design can leave and come back to, as an import does. */
+    private class ChangingCatalogue : CatalogRepository {
+        private val whole = FakeCatalogue.current.value
+        override val current = MutableStateFlow(whole)
+
+        fun remove(designId: String) {
+            current.value = CatalogSnapshot(
+                whole.designs.filter { it.id != designId },
+                whole.remixes.filter { it.designId != designId },
+            )
+        }
+
+        fun restore() {
+            current.value = whole
+        }
     }
 
     private object FakeCatalogue : CatalogRepository {

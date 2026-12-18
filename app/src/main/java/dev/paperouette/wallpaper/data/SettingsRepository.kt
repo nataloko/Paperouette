@@ -455,7 +455,10 @@ class DataStoreSettingsRepository(
             val current = settingsFrom(preferences, catalogue)
             val updated = transform(current)
             preferences.write(updated)
-            preferences[Keys.FAVORITES] = updated.favorites
+            // `current` leaves out favourites whose artwork is not in the collection just now, so they
+            // are put back here: an import that returns must find its own still kept.
+            val hidden = preferences[Keys.FAVORITES].orEmpty() - current.favorites
+            preferences[Keys.FAVORITES] = updated.favorites + hidden
             // A new interval runs from now. Without this it would be measured against whenever the
             // artwork last changed, so turning on "every 24 hours" beside a week-old selection
             // would spend the whole interval the moment the panel was closed.
