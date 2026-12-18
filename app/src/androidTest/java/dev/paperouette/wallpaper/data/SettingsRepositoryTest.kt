@@ -2,6 +2,7 @@ package dev.paperouette.wallpaper.data
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.edit
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -917,6 +919,157 @@ class SettingsRepositoryTest {
         // The interval is measured from the corrected clock, so it still comes due.
         now += 6 * HOUR
         assertTrue(repository.shuffleIfDue(darkMode = false))
+    }
+
+    @Test
+    fun aPresetPutsBackTheArtworkAndEverySettingButTheFavourites() = runTest {
+        val repository = presetRepository("preset")
+        // Nothing here is a default, so a setting the preset failed to carry would show.
+        val saved = PaperouetteSettings(
+            automaticDarkVariants = false,
+            tiltEnabled = false,
+            flickEnabled = false,
+            launcherZoomEnabled = false,
+            stillArtwork = true,
+            pauseOnBatterySaver = false,
+            spinSensitivity = 0.5f,
+            tiltSensitivity = 1.5f,
+            flickSensitivity = 0.75f,
+            touchInertiaSeconds = 3.5f,
+            tapToSpin = true,
+            dim = 0.1f,
+            grayscale = 0.2f,
+            blur = 0.3f,
+            rotationCenterX = 0.37f,
+            rotationCenterY = 0.81f,
+            mirrored = true,
+            rotationReversed = true,
+            centrepieceEnabled = true,
+            centrepieceId = "pearl",
+            centrepieceSize = 0.33f,
+            centrepieceTurn = CentrepieceTurn.AGAINST,
+            animationSpeed = 2.25f,
+            randomChangeHours = 7,
+            shuffleScope = ShuffleScope.FAVORITES,
+        )
+        repository.selectRemix("maelstrom_hue_slate", darkMode = false)
+        repository.update { saved }
+        repository.toggleFavorite("halo_fx_fade")
+        repository.savePreset(2)
+
+        repository.selectRemix("halo_fx_grain", darkMode = false)
+        repository.update { PaperouetteSettings(favorites = setOf("nightfall_hue_gold")) }
+        assertTrue(repository.applyPreset(2, darkMode = false))
+        runCurrent()
+
+        assertEquals("maelstrom_hue_slate", repository.selection.value.remixId)
+        assertEquals(
+            saved.copy(favorites = setOf("nightfall_hue_gold")),
+            repository.settings.value,
+        )
+        val preset = requireNotNull(repository.presets.value[2])
+        assertTrue(preset.isShowing("maelstrom_hue_slate", repository.settings.value))
+        assertFalse(preset.isShowing("halo_fx_grain", repository.settings.value))
+    }
+
+    @Test
+    fun presetsAreReplacedAndDeletedOneAtATime() = runTest {
+        val repository = presetRepository("preset-slots")
+        runCurrent()
+        assertEquals(List(PRESET_SLOTS) { null }, repository.presets.value)
+
+        repository.selectRemix("maelstrom_hue_moss", darkMode = false)
+        repository.savePreset(0)
+        repository.savePreset(PRESET_SLOTS - 1)
+        repository.selectRemix("halo_fx_fade", darkMode = false)
+        repository.savePreset(0)
+        runCurrent()
+        assertEquals("halo_fx_fade", repository.presets.value.first()?.remixId)
+        assertEquals("maelstrom_hue_moss", repository.presets.value.last()?.remixId)
+
+        repository.deletePreset(0)
+        runCurrent()
+        assertEquals(null, repository.presets.value.first())
+        assertEquals("maelstrom_hue_moss", repository.presets.value.last()?.remixId)
+        assertFalse(repository.applyPreset(0, darkMode = false))
+    }
+
+    /** Loading a light variant on a dark phone is a pick like any other, and outranks the theme. */
+    @Test
+    fun aPresetIsNotSwappedForItsDarkTwinOnceLoaded() = runTest {
+        val repository = presetRepository("preset-theme")
+        repository.selectRemix("maelstrom_hue_moss", darkMode = false)
+        repository.savePreset(0)
+        repository.selectRemix("halo_fx_grain", darkMode = true)
+
+        repository.applyPreset(0, darkMode = true)
+        repository.selectForDarkMode(true)
+        runCurrent()
+
+        assertEquals("maelstrom_hue_moss", repository.selection.value.remixId)
+    }
+
+    @Test
+    fun aPresetWhoseArtworkIsGoneIsKeptAndChangesNothing() = runTest {
+        val repository = presetRepository("preset-missing") { preferences ->
+            preferences[stringPreferencesKey("presets")] =
+                """{"1":{"remixId":"import:gone:piece","settings":{"dim":0.9}}}"""
+        }
+        repository.selectRemix("halo_fx_fade", darkMode = false)
+
+        assertFalse(repository.applyPreset(1, darkMode = false))
+        runCurrent()
+
+        assertEquals("halo_fx_fade", repository.selection.value.remixId)
+        assertEquals(0f, repository.settings.value.dim)
+        assertEquals("import:gone:piece", repository.presets.value[1]?.remixId)
+    }
+
+    @Test
+    fun aPresetFromAnotherBuildKeepsWhatThisOneUnderstands() = runTest {
+        val repository = presetRepository("preset-build") { preferences ->
+            preferences[stringPreferencesKey("presets")] =
+                """{"0":{"remixId":"halo_fx_fade","settings":{"dim":4.0,"blur":0.5,""" +
+                """"shuffleScope":"NO_SUCH_SCOPE","noSuchSetting":true}}}"""
+        }
+
+        assertTrue(repository.applyPreset(0, darkMode = false))
+        runCurrent()
+
+        assertEquals("halo_fx_fade", repository.selection.value.remixId)
+        assertEquals(1f, repository.settings.value.dim)
+        assertEquals(0.5f, repository.settings.value.blur)
+        assertEquals(ShuffleScope.EVERYTHING, repository.settings.value.shuffleScope)
+    }
+
+    @Test
+    fun unreadablePresetsAreEmptySlotsThatCanStillBeFilled() = runTest {
+        val repository = presetRepository("preset-damaged") { preferences ->
+            preferences[stringPreferencesKey("presets")] = "{not json"
+        }
+        runCurrent()
+        assertEquals(List(PRESET_SLOTS) { null }, repository.presets.value)
+
+        repository.selectRemix("halo_fx_fade", darkMode = false)
+        repository.savePreset(3)
+        runCurrent()
+        assertEquals("halo_fx_fade", repository.presets.value[3]?.remixId)
+    }
+
+    private suspend fun TestScope.presetRepository(
+        name: String,
+        seed: (MutablePreferences) -> Unit = {},
+    ): DataStoreSettingsRepository {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val file = context.newStoreFile(name)
+        val store = PreferenceDataStoreFactory.create(scope = backgroundScope) { file }
+        store.edit { seed(it) }
+        return DataStoreSettingsRepository(
+            context = context,
+            catalogues = FakeCatalogue,
+            scope = backgroundScope,
+            dataStoreOverride = store,
+        )
     }
 
     @Test

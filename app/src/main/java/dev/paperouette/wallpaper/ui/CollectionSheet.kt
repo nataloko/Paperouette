@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.paperouette.wallpaper.data.CatalogSnapshot
 import dev.paperouette.wallpaper.data.PaperouetteSettings
+import dev.paperouette.wallpaper.data.Preset
 import dev.paperouette.wallpaper.data.ImageSource
 import dev.paperouette.wallpaper.data.ImportManifest
 import dev.paperouette.wallpaper.data.ImportProgress
@@ -330,6 +331,7 @@ fun VariantStrip(
 fun CollectionBody(
     catalogue: CatalogSnapshot,
     settings: PaperouetteSettings,
+    presets: List<Preset?>,
     resolveArtwork: (String) -> ImageSource,
     activeDesignId: String,
     activeRemixId: String,
@@ -345,6 +347,9 @@ fun CollectionBody(
     onSelectDesign: (Design) -> Unit,
     onSelectVariant: (Remix) -> Unit,
     onToggleFavorite: (Remix) -> Unit,
+    onSavePreset: (Int) -> Unit,
+    onApplyPreset: (Int) -> Unit,
+    onDeletePreset: (Int) -> Unit,
     gridState: LazyGridState,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
@@ -365,6 +370,19 @@ fun CollectionBody(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item(span = { GridItemSpan(maxLineSpan) }, key = "scenes") {
+            SceneSlots(
+                presets = presets,
+                catalogue = catalogue,
+                settings = settings,
+                activeRemixId = activeRemixId,
+                resolveArtwork = resolveArtwork,
+                onSave = onSavePreset,
+                onApply = onApplyPreset,
+                onDelete = onDeletePreset,
+            )
+        }
+
         item(span = { GridItemSpan(maxLineSpan) }, key = "filter") {
             Row(
                 Modifier.fillMaxWidth().padding(bottom = 4.dp),
@@ -596,7 +614,7 @@ private fun ArtworkTile(
  * badge drawn on top would sit on the artwork it is meant to be describing.
  */
 @Composable
-private fun ArtworkThumbnail(
+internal fun ArtworkThumbnail(
     source: ImageSource,
     loadingColor: Int,
     selected: Boolean,

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -30,8 +31,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
 
+@Serializable
 data class PaperouetteSettings(
     val automaticDarkVariants: Boolean = true,
     val tiltEnabled: Boolean = true,
@@ -87,6 +90,8 @@ data class PaperouetteSettings(
     val randomChangeHours: Int = 0,
     /** Which part of the collection both manual and timed shuffle draw from. */
     val shuffleScope: ShuffleScope = ShuffleScope.EVERYTHING,
+    /** Not encoded: the one setting a [Preset] does not carry. */
+    @Transient
     val favorites: Set<String> = emptySet(),
 )
 
@@ -136,6 +141,9 @@ interface SettingsRepository {
     val settings: StateFlow<PaperouetteSettings>
     val selection: StateFlow<ActiveSelection>
 
+    /** Always [PRESET_SLOTS] long, with null for a slot nothing has been saved in. */
+    val presets: StateFlow<List<Preset?>>
+
     suspend fun selectRemix(remixId: String, darkMode: Boolean)
     suspend fun selectDesign(designId: String, darkMode: Boolean)
     suspend fun selectForDarkMode(darkMode: Boolean)
@@ -151,6 +159,16 @@ interface SettingsRepository {
     suspend fun shuffleIfDue(darkMode: Boolean): Boolean
     suspend fun toggleFavorite(remixId: String)
     suspend fun update(transform: (PaperouetteSettings) -> PaperouetteSettings)
+
+    /** Saves what is showing, and every setting, in [slot], replacing whatever was there. */
+    suspend fun savePreset(slot: Int)
+
+    /**
+     * Puts back what [slot] holds. Returns false, having changed nothing at all, when the slot is
+     * empty or its artwork is no longer in the collection.
+     */
+    suspend fun applyPreset(slot: Int, darkMode: Boolean): Boolean
+    suspend fun deletePreset(slot: Int)
 }
 
 class DataStoreSettingsRepository(
@@ -190,6 +208,12 @@ class DataStoreSettingsRepository(
             ActiveSelection(remix.designId, remix.id)
         }.stateIn(scope, SharingStarted.Eagerly, ActiveSelection())
 
+    override val presets: StateFlow<List<Preset?>> =
+        safeData.map { preferences ->
+            val stored = storedPresets(preferences)
+            List(PRESET_SLOTS, stored::get)
+        }.stateIn(scope, SharingStarted.Eagerly, List(PRESET_SLOTS) { null })
+
     /**
      * [darkMode] is the theme the choice was made under, which is what the choice is filed against
      * — not the tone of the artwork chosen. Filing by tone meant a light-themed phone browsing
@@ -222,13 +246,15 @@ class DataStoreSettingsRepository(
      * replaced a minute later.
      */
     private suspend fun activate(remix: Remix, darkMode: Boolean, remember: Boolean) {
-        editSafely { preferences ->
-            preferences[Keys.ACTIVE_DESIGN] = remix.designId
-            preferences[Keys.ACTIVE_REMIX] = remix.id
-            preferences[Keys.RESOLVED_DARK] = darkMode
-            preferences[Keys.LAST_CHANGED] = clock()
-            if (remember) preferences.remember(remix, darkMode)
-        }
+        editSafely { it.show(remix, darkMode, remember) }
+    }
+
+    private fun MutablePreferences.show(remix: Remix, darkMode: Boolean, remember: Boolean) {
+        this[Keys.ACTIVE_DESIGN] = remix.designId
+        this[Keys.ACTIVE_REMIX] = remix.id
+        this[Keys.RESOLVED_DARK] = darkMode
+        this[Keys.LAST_CHANGED] = clock()
+        if (remember) remember(remix, darkMode)
     }
 
     /**
@@ -428,40 +454,90 @@ class DataStoreSettingsRepository(
         editSafely { preferences ->
             val current = settingsFrom(preferences, catalogue)
             val updated = transform(current)
-            preferences[Keys.AUTOMATIC_DARK] = updated.automaticDarkVariants
-            preferences[Keys.TILT] = updated.tiltEnabled
-            preferences[Keys.FLICK] = updated.flickEnabled
-            preferences[Keys.LAUNCHER_ZOOM] = updated.launcherZoomEnabled
-            preferences[Keys.STILL_ARTWORK] = updated.stillArtwork
-            preferences[Keys.PAUSE_BATTERY] = updated.pauseOnBatterySaver
-            preferences[Keys.SPIN_SENSITIVITY] = updated.spinSensitivity.coerceIn(0.25f, 2f)
-            preferences[Keys.TILT_SENSITIVITY] = updated.tiltSensitivity.coerceIn(0.25f, 2f)
-            preferences[Keys.FLICK_SENSITIVITY] = updated.flickSensitivity.coerceIn(0.25f, 2f)
-            preferences[Keys.INERTIA] = updated.touchInertiaSeconds.coerceIn(0f, 4f)
-            preferences[Keys.TAP_SPIN] = updated.tapToSpin
-            preferences[Keys.DIM] = updated.dim.coerceIn(0f, 1f)
-            preferences[Keys.GRAYSCALE] = updated.grayscale.coerceIn(0f, 1f)
-            preferences[Keys.BLUR] = updated.blur.coerceIn(0f, 1f)
-            preferences[Keys.ROTATION_CENTER_X] = updated.rotationCenterX.coerceIn(0f, 1f)
-            preferences[Keys.ROTATION_CENTER_Y] = updated.rotationCenterY.coerceIn(0f, 1f)
-            preferences[Keys.MIRRORED] = updated.mirrored
-            preferences[Keys.ROTATION_REVERSED] = updated.rotationReversed
-            preferences[Keys.CENTREPIECE_ENABLED] = updated.centrepieceEnabled
-            preferences[Keys.CENTREPIECE_ID] = updated.centrepieceId
-            preferences[Keys.CENTREPIECE_SIZE] =
-                updated.centrepieceSize.coerceIn(MIN_CENTREPIECE_SIZE, MAX_CENTREPIECE_SIZE)
-            preferences[Keys.CENTREPIECE_TURN] = updated.centrepieceTurn.name
-            preferences[Keys.ANIMATION_SPEED] =
-                updated.animationSpeed.coerceIn(0f, MAX_ANIMATION_SPEED)
-            val hours = updated.randomChangeHours.coerceIn(0, MAX_RANDOM_CHANGE_HOURS)
-            preferences[Keys.RANDOM_CHANGE_HOURS] = hours
-            preferences[Keys.SHUFFLE_SCOPE] = updated.shuffleScope.name
+            preferences.write(updated)
+            preferences[Keys.FAVORITES] = updated.favorites
             // A new interval runs from now. Without this it would be measured against whenever the
             // artwork last changed, so turning on "every 24 hours" beside a week-old selection
             // would spend the whole interval the moment the panel was closed.
-            if (hours != current.randomChangeHours) preferences[Keys.LAST_CHANGED] = clock()
-            preferences[Keys.FAVORITES] = updated.favorites
+            if (preferences[Keys.RANDOM_CHANGE_HOURS] != current.randomChangeHours) {
+                preferences[Keys.LAST_CHANGED] = clock()
+            }
         }
+    }
+
+    /** Every setting but the favourites, which only [update] has any business replacing. */
+    private fun MutablePreferences.write(updated: PaperouetteSettings) {
+        this[Keys.AUTOMATIC_DARK] = updated.automaticDarkVariants
+        this[Keys.TILT] = updated.tiltEnabled
+        this[Keys.FLICK] = updated.flickEnabled
+        this[Keys.LAUNCHER_ZOOM] = updated.launcherZoomEnabled
+        this[Keys.STILL_ARTWORK] = updated.stillArtwork
+        this[Keys.PAUSE_BATTERY] = updated.pauseOnBatterySaver
+        this[Keys.SPIN_SENSITIVITY] = updated.spinSensitivity.coerceIn(0.25f, 2f)
+        this[Keys.TILT_SENSITIVITY] = updated.tiltSensitivity.coerceIn(0.25f, 2f)
+        this[Keys.FLICK_SENSITIVITY] = updated.flickSensitivity.coerceIn(0.25f, 2f)
+        this[Keys.INERTIA] = updated.touchInertiaSeconds.coerceIn(0f, 4f)
+        this[Keys.TAP_SPIN] = updated.tapToSpin
+        this[Keys.DIM] = updated.dim.coerceIn(0f, 1f)
+        this[Keys.GRAYSCALE] = updated.grayscale.coerceIn(0f, 1f)
+        this[Keys.BLUR] = updated.blur.coerceIn(0f, 1f)
+        this[Keys.ROTATION_CENTER_X] = updated.rotationCenterX.coerceIn(0f, 1f)
+        this[Keys.ROTATION_CENTER_Y] = updated.rotationCenterY.coerceIn(0f, 1f)
+        this[Keys.MIRRORED] = updated.mirrored
+        this[Keys.ROTATION_REVERSED] = updated.rotationReversed
+        this[Keys.CENTREPIECE_ENABLED] = updated.centrepieceEnabled
+        this[Keys.CENTREPIECE_ID] = updated.centrepieceId
+        this[Keys.CENTREPIECE_SIZE] =
+            updated.centrepieceSize.coerceIn(MIN_CENTREPIECE_SIZE, MAX_CENTREPIECE_SIZE)
+        this[Keys.CENTREPIECE_TURN] = updated.centrepieceTurn.name
+        this[Keys.ANIMATION_SPEED] =
+            updated.animationSpeed.coerceIn(0f, MAX_ANIMATION_SPEED)
+        this[Keys.RANDOM_CHANGE_HOURS] =
+            updated.randomChangeHours.coerceIn(0, MAX_RANDOM_CHANGE_HOURS)
+        this[Keys.SHUFFLE_SCOPE] = updated.shuffleScope.name
+    }
+
+    // Read inside the edit, so what is saved is what the store holds and never a cached default.
+    override suspend fun savePreset(slot: Int) {
+        require(slot in 0 until PRESET_SLOTS) { "No preset slot $slot" }
+        val catalogue = catalogues.current.value
+        editSafely { preferences ->
+            val preset = Preset(
+                remixId = activeRemix(preferences, catalogue).id,
+                settings = settingsFrom(preferences, catalogue),
+            )
+            preferences.writePresets(storedPresets(preferences) + (slot to preset))
+        }
+    }
+
+    /**
+     * One edit for the artwork and the settings together, so nothing is ever stored that shows one
+     * preset's artwork under another's settings.
+     *
+     * `remember = true`, because choosing a preset is choosing the variant in it. Like any other
+     * pick it is stamped with the theme in force, so a dark system does not at once swap it out.
+     */
+    override suspend fun applyPreset(slot: Int, darkMode: Boolean): Boolean {
+        val preset = storedPresets(safeData.first())[slot] ?: return false
+        val remix = catalogues.current.value.remixOrNull(preset.remixId) ?: return false
+        editSafely {
+            it.write(preset.settings)
+            it.show(remix, darkMode, remember = true)
+        }
+        return true
+    }
+
+    override suspend fun deletePreset(slot: Int) {
+        editSafely { it.writePresets(storedPresets(it) - slot) }
+    }
+
+    private fun storedPresets(preferences: Preferences): Map<Int, Preset> =
+        preferences[Keys.PRESETS]?.let { encoded ->
+            runCatching { PRESET_JSON.decodeFromString<Map<Int, Preset>>(encoded) }.getOrNull()
+        }.orEmpty()
+
+    private fun MutablePreferences.writePresets(presets: Map<Int, Preset>) {
+        this[Keys.PRESETS] = PRESET_JSON.encodeToString(presets)
     }
 
     private fun activeRemix(preferences: Preferences, catalogue: CatalogSnapshot): Remix {
@@ -497,7 +573,7 @@ class DataStoreSettingsRepository(
         }
     }
 
-    private fun androidx.datastore.preferences.core.MutablePreferences.remember(
+    private fun MutablePreferences.remember(
         remix: Remix,
         darkMode: Boolean,
     ) {
@@ -587,7 +663,7 @@ class DataStoreSettingsRepository(
     )
 
     private suspend fun editSafely(
-        transform: suspend (androidx.datastore.preferences.core.MutablePreferences) -> Unit,
+        transform: suspend (MutablePreferences) -> Unit,
     ) {
         try {
             dataStore.edit { preferences -> transform(preferences) }
@@ -648,6 +724,7 @@ class DataStoreSettingsRepository(
          */
         val LAST_CHANGED = longPreferencesKey("selection_changed_at")
         val FAVORITES = stringSetPreferencesKey("favorites")
+        val PRESETS = stringPreferencesKey("presets")
     }
 
     private companion object {
@@ -669,5 +746,16 @@ class DataStoreSettingsRepository(
          */
         const val REMEMBERED_VERSION = 5
         val JSON = Json { ignoreUnknownKeys = true }
+
+        /**
+         * Defaults are written out, so a preset keeps the look it was saved with even if a later
+         * build changes what a setting defaults to. A choice this build does not know falls back
+         * to the default on its own rather than taking every other preset down with it.
+         */
+        val PRESET_JSON = Json {
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+            coerceInputValues = true
+        }
     }
 }

@@ -38,6 +38,7 @@ import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.swipeUp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -45,6 +46,7 @@ import dev.paperouette.wallpaper.BuildConfig
 import dev.paperouette.wallpaper.PaperouetteApplication
 import dev.paperouette.wallpaper.MainActivity
 import dev.paperouette.wallpaper.data.ActiveSelection
+import dev.paperouette.wallpaper.data.PRESET_SLOTS
 import dev.paperouette.wallpaper.data.PaperouetteSettings
 import dev.paperouette.wallpaper.data.ShuffleScope
 import kotlinx.coroutines.runBlocking
@@ -79,6 +81,7 @@ class PaperouetteUiTest {
                 .targetContext.applicationContext as PaperouetteApplication
             runBlocking {
                 application.settings.update { PaperouetteSettings() }
+                repeat(PRESET_SLOTS) { slot -> application.settings.deletePreset(slot) }
                 // Under the device's own theme, so the selection is stamped as already resolved
                 // for it and the activity's follow-the-theme effect is a deterministic no-op.
                 application.settings.selectRemix(ActiveSelection.DEFAULT_REMIX, deviceIsDark())
@@ -157,6 +160,53 @@ class PaperouetteUiTest {
         compose.onNodeWithTag("tile_favorite")
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
+    }
+
+    /** The whole life of a Scene: saved, walked away from, put back, and deleted. */
+    @Test
+    fun aSceneIsSavedLoadedAndDeleted() {
+        val application = InstrumentationRegistry.getInstrumentation()
+            .targetContext.applicationContext as PaperouetteApplication
+        expandSheet()
+        compose.onNodeWithTag("collection_body").performScrollToKey("scenes")
+        compose.onNodeWithContentDescription("Scene 1, empty")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+
+        // Saved, and so exactly what is showing.
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodes(hasTestTag("scene_0") and isSelected())
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("scene_1").assertIsNotSelected()
+
+        runBlocking { application.settings.update { it.copy(dim = 0.6f, tiltEnabled = false) } }
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodes(hasTestTag("scene_0") and isSelected())
+                .fetchSemanticsNodes().isEmpty()
+        }
+
+        compose.onNodeWithTag("scene_0").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodes(hasTestTag("scene_0") and isSelected())
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(0f, application.settings.settings.value.dim)
+        assertTrue(application.settings.settings.value.tiltEnabled)
+
+        // Deleting takes a hold first, and an empty slot has nothing to hold.
+        compose.onNodeWithTag("scene_1").performTouchInput { longClick() }
+        compose.onAllNodesWithTag("scene_delete").assertCountEquals(0)
+        compose.onNodeWithTag("scene_0").performTouchInput { longClick() }
+        compose.onNodeWithTag("scene_replace").assertIsDisplayed()
+        compose.onNodeWithTag("scene_delete").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithContentDescription("Scene 1, empty")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onAllNodesWithTag("scene_delete").assertCountEquals(0)
     }
 
     @Test

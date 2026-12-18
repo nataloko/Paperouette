@@ -124,6 +124,7 @@ fun PaperouetteApp(
 ) {
     val settings by repository.settings.collectAsStateWithLifecycle()
     val selection by repository.selection.collectAsStateWithLifecycle()
+    val presets by repository.presets.collectAsStateWithLifecycle()
     val importProgress by importer.progress.collectAsStateWithLifecycle()
     val imports by importer.imported.collectAsStateWithLifecycle()
     val ownCentrepiece by centrepieces.own.collectAsStateWithLifecycle()
@@ -274,6 +275,7 @@ fun PaperouetteApp(
             CollectionBody(
                 catalogue = catalogue,
                 settings = settings,
+                presets = presets,
                 resolveArtwork = resolveArtwork,
                 activeDesignId = activeDesign.id,
                 activeRemixId = activeRemix.id,
@@ -293,6 +295,17 @@ fun PaperouetteApp(
                     scope.launch { repository.selectRemix(variant.id, darkMode) }
                 },
                 onToggleFavorite = { variant -> scope.launch { repository.toggleFavorite(variant.id) } },
+                onSavePreset = { slot -> scope.launch { repository.savePreset(slot) } },
+                onApplyPreset = { slot ->
+                    scope.launch {
+                        if (!repository.applyPreset(slot, darkMode)) {
+                            snackbarHostState.showSnackbar(
+                                "This scene's artwork is no longer in the collection",
+                            )
+                        }
+                    }
+                },
+                onDeletePreset = { slot -> scope.launch { repository.deletePreset(slot) } },
                 gridState = gridState,
                 contentPadding = contentPadding,
                 modifier = modifier,
