@@ -62,6 +62,13 @@ the header above the pieces it added. Nothing is uploaded, and Paperouette has n
 network permission; the system file and photo pickers are the only places it
 asks for anything outside itself.
 
+## Scenes
+
+A **Scene** keeps the artwork on the stage together with every setting in the
+Look and Behaviour panels. There are five slots at the top of the collection:
+tap an empty one to save, tap a saved one to load it, and hold a saved one to
+replace or delete it. Your favourites stay as they are whichever Scene you load.
+
 ## A centrepiece
 
 The **Centrepiece** tab in the Look panel holds a picture at the centre of
