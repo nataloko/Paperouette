@@ -26,8 +26,8 @@ android {
         applicationId = "dev.paperouette.wallpaper"
         minSdk = 37
         targetSdk = 37
-        versionCode = 31
-        versionName = "1.10.0"
+        versionCode = 32
+        versionName = "1.11.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
     }
